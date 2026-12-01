@@ -311,6 +311,24 @@ input.invalid {
   flex: 1 1 80px;
 }
 
+.rule .row input.toggle,
+.rule .row .check input {
+  flex: none;
+  margin: 0;
+}
+
+.rule > .row:first-child {
+  flex-wrap: nowrap;
+}
+
+.rule .check {
+  white-space: nowrap;
+}
+
+.rule > .row:first-child select {
+  min-width: 0;
+}
+
 .rule .row input[type='number'] {
   flex: 0 0 72px;
 }
