@@ -8,6 +8,7 @@
   --border: #b8b8b1;
   --card-edge: 0 0 0 1px #c9c9c2, 0 1px 3px rgba(0, 0, 0, 0.08);
   --accent: #c8242c;
+  --ad: #1d4ed8;
   --applied-bg: #cdebd4;
   --applied-fg: #165a2a;
   --skipped-bg: #f7e0b0;
@@ -190,8 +191,9 @@ h2 {
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid var(--muted);
-  color: var(--muted);
+  border: 1px solid var(--ad);
+  background: var(--ad);
+  color: #fff;
 }
 
 .sponsored.hit {

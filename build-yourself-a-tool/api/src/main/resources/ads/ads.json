@@ -5,7 +5,12 @@
     "slogan": "Abstractions so general, they purr in any effect.",
     "logo": "logos/cats.svg",
     "url": "https://github.com/typelevel/cats",
-    "tags": ["fp", "typeclasses", "scala", "typelevel"]
+    "tags": [
+      "fp",
+      "typeclasses",
+      "scala",
+      "typelevel"
+    ]
   },
   {
     "id": "ad-cats-effect",
@@ -13,7 +18,13 @@
     "slogan": "Millions of fibers. Zero thread pools to babysit.",
     "logo": "logos/cats-effect.png",
     "url": "https://github.com/typelevel/cats-effect",
-    "tags": ["asynchronous", "effects", "fp", "scala", "typeclasses"]
+    "tags": [
+      "asynchronous",
+      "effects",
+      "fp",
+      "scala",
+      "typeclasses"
+    ]
   },
   {
     "id": "ad-fs2",
@@ -21,7 +32,13 @@
     "slogan": "Streams that compose. Resources that close.",
     "logo": "logos/fs2.png",
     "url": "https://github.com/typelevel/fs2",
-    "tags": ["fp", "functional-programming", "scala", "stream", "streaming-computation"]
+    "tags": [
+      "fp",
+      "functional-programming",
+      "scala",
+      "stream",
+      "streaming-computation"
+    ]
   },
   {
     "id": "ad-http4s",
@@ -29,7 +46,15 @@
     "slogan": "Your server is just a function. Finally.",
     "logo": "logos/http4s.svg",
     "url": "https://github.com/http4s/http4s",
-    "tags": ["cats", "fs2", "http", "http-client", "http-server", "scala", "typelevel"]
+    "tags": [
+      "cats",
+      "fs2",
+      "http",
+      "http-client",
+      "http-server",
+      "scala",
+      "typelevel"
+    ]
   },
   {
     "id": "ad-smithy4s",
@@ -37,6 +62,59 @@
     "slogan": "Write the spec once. Get the server, the client and the docs.",
     "logo": "logos/smithy4s.svg",
     "url": "https://github.com/disneystreaming/smithy4s",
-    "tags": ["codegen", "http", "json", "scala", "scala-js", "scala-native", "smithy", "xml"]
+    "tags": [
+      "codegen",
+      "http",
+      "json",
+      "scala",
+      "scala-js",
+      "scala-native",
+      "smithy",
+      "xml"
+    ]
+  },
+  {
+    "id": "ad-hearth",
+    "name": "Hearth",
+    "slogan": "Macros you can actually read. On Scala 2 and 3.",
+    "logo": "logos/hearth.svg",
+    "url": "https://github.com/kubuszok/hearth",
+    "tags": [
+      "macros",
+      "metaprogramming",
+      "scala",
+      "scala-library",
+      "scala-macros",
+      "scala-native",
+      "scala2",
+      "scala3",
+      "scalajs"
+    ]
+  },
+  {
+    "id": "ad-kindlings",
+    "name": "Kindlings",
+    "slogan": "Type class derivation, lit by Hearth.",
+    "logo": "logos/kindlings.svg",
+    "url": "https://github.com/kubuszok/kindlings",
+    "tags": [
+      "scala",
+      "scala-3",
+      "scala-js",
+      "scala-native",
+      "typeclass-derivation"
+    ]
+  },
+  {
+    "id": "ad-circe",
+    "name": "circe",
+    "slogan": "JSON, decoded with confidence.",
+    "logo": "logos/circe.png",
+    "url": "https://github.com/circe/circe",
+    "tags": [
+      "generic-derivation",
+      "json",
+      "scala"
+    ]
   }
 ]
