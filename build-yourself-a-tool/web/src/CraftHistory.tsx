@@ -1,42 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Talk, TalkId } from './generated'
-import { formatDuration } from './TalkRow'
+import type { ItemId, PlaylistItem } from './generated'
+import { ItemSummary } from './ItemRow'
 
-type DragSource = { from: 'pool'; id: TalkId } | { from: 'sequence'; index: number }
+type DragSource = { from: 'pool'; id: ItemId } | { from: 'sequence'; index: number }
 
-const matches = (talk: Talk, query: string) => {
+const searchable = (item: PlaylistItem) =>
+  item.type === 'talk'
+    ? [item.title, item.conference, ...item.speakers.map((speaker) => speaker.name), ...item.tags]
+    : [item.name, item.slogan, 'ad', ...item.tags]
+
+const matches = (item: PlaylistItem, query: string) => {
   const needle = query.trim().toLowerCase()
   return (
     needle === '' ||
-    [talk.title, talk.conference, ...talk.speakers.map((speaker) => speaker.name), ...talk.tags].some((text) =>
-      text.toLowerCase().includes(needle),
-    )
+    searchable(item).some((text) => text.toLowerCase().includes(needle))
   )
 }
 
 const insert = <A,>(values: A[], index: number, value: A) => [...values.slice(0, index), value, ...values.slice(index)]
 
-const TalkSummary = ({ talk }: { talk: Talk }) => (
-  <>
-    <img src={talk.thumbnailUrl} alt="" />
-    <div>
-      <div className="name">{talk.title}</div>
-      <div className="meta">
-        {talk.speakers.map((speaker) => speaker.name).join(', ')} · {talk.conference} · {formatDuration(talk.durationSeconds)}
-      </div>
-    </div>
-  </>
-)
-
 export const CraftHistory = ({
-  talks,
+  items,
   history,
   onSave,
   onClose,
 }: {
-  talks: Talk[]
-  history: TalkId[]
-  onSave: (history: TalkId[]) => void
+  items: PlaylistItem[]
+  history: ItemId[]
+  onSave: (history: ItemId[]) => void
   onClose: () => void
 }) => {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -49,8 +40,8 @@ export const CraftHistory = ({
     if (!dialog.current?.open) dialog.current?.showModal()
   }, [])
 
-  const byId = new Map(talks.map((talk) => [talk.id, talk]))
-  const pool = talks.filter((talk) => matches(talk, query))
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const pool = items.filter((item) => matches(item, query))
 
   const startDrag = (source: DragSource) => (e: React.DragEvent) => {
     e.dataTransfer.setData('text/plain', '')
@@ -88,7 +79,7 @@ export const CraftHistory = ({
     <dialog ref={dialog} className="craft" onClose={onClose}>
       <header>
         <h2>Craft history</h2>
-        <span className="hint">Drag talks into the sequence. Drag them back out to remove.</span>
+        <span className="hint">Drag talks and ads into the sequence. Drag them back out to remove.</span>
       </header>
       <section
         className="pool"
@@ -99,12 +90,12 @@ export const CraftHistory = ({
           endDrag()
         }}
       >
-        <input type="search" placeholder="Search title, speaker, tag, conference" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder="Search title, speaker, tag, conference, library" value={query} onChange={(e) => setQuery(e.target.value)} />
         <ul>
-          {pool.map((talk) => (
-            <li key={talk.id} draggable onDragStart={startDrag({ from: 'pool', id: talk.id })} onDragEnd={endDrag}>
-              <TalkSummary talk={talk} />
-              <button className="icon" title="Append to sequence" onClick={() => setDraft([...draft, talk.id])}>
+          {pool.map((item) => (
+            <li key={item.id} draggable onDragStart={startDrag({ from: 'pool', id: item.id })} onDragEnd={endDrag}>
+              <ItemSummary item={item} />
+              <button className="icon" title="Append to sequence" onClick={() => setDraft([...draft, item.id])}>
                 +
               </button>
             </li>
@@ -127,7 +118,7 @@ export const CraftHistory = ({
       >
         <ol>
           {draft.map((id, i) => {
-            const talk = byId.get(id)
+            const item = byId.get(id)
             return (
               <li
                 key={i}
@@ -138,7 +129,7 @@ export const CraftHistory = ({
                 onDragOver={overItem(i)}
               >
                 <span className="index">{i + 1}</span>
-                {talk ? <TalkSummary talk={talk} /> : <span className="error">Unknown talk {id}</span>}
+                {item ? <ItemSummary item={item} /> : <span className="error">Unknown item {id}</span>}
                 <button className="icon" title="Remove" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
                   ×
                 </button>
@@ -146,7 +137,7 @@ export const CraftHistory = ({
             )
           })}
         </ol>
-        {draft.length === 0 && <p className="hint">Drop talks here.</p>}
+        {draft.length === 0 && <p className="hint">Drop items here.</p>}
       </section>
       <footer className="actions">
         <button className="secondary" onClick={() => setDraft([])} disabled={draft.length === 0}>

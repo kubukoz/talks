@@ -4,42 +4,42 @@ import cats.effect.IO
 import cats.syntax.all.*
 import talks.api.Experiment
 import talks.api.GetDefaultRulesOutput
-import talks.api.ListTalksOutput
+import talks.api.ItemId
+import talks.api.ListItemsOutput
 import talks.api.PreviewOutput
 import talks.api.PreviewService
 import talks.api.Rule
-import talks.api.TalkId
-import talks.api.UnknownTalk
+import talks.api.UnknownItem
 
 object PreviewServiceImpl {
 
   def instance(
     using generator: PlaylistGenerator,
-    talks: TalkRepository,
+    items: ItemRepository,
     rules: RuleRepository,
   ): PreviewService[IO] =
     new PreviewService[IO] {
 
       def getDefaultRules(): IO[GetDefaultRulesOutput] = rules.getAll.map(GetDefaultRulesOutput(_))
 
-      def listTalks(): IO[ListTalksOutput] = talks.getAll.map(ListTalksOutput(_))
+      def listItems(): IO[ListItemsOutput] = items.getAll.map(ListItemsOutput(_))
 
       def preview(
         rules: List[Rule],
         seed: Long,
         count: Int,
-        history: List[TalkId],
+        history: List[ItemId],
         experiments: Option[List[Experiment]],
       ): IO[PreviewOutput] =
         for {
-          candidates <- talks.getAll
-          byId = candidates.map(talk => talk.id -> talk).toMap
-          historyTalks <- history.traverse(id => IO.fromOption(byId.get(id))(UnknownTalk(id)))
+          candidates <- items.getAll
+          byId = candidates.map(item => item.id -> item).toMap
+          historyItems <- history.traverse(id => IO.fromOption(byId.get(id))(UnknownItem(id)))
           randomizer <- Randomizer.seeded(seed)
           trace <- generator.generate(
             rules,
             candidates,
-            historyTalks,
+            historyItems,
             count,
             randomizer,
             experiments.orEmpty.toSet,

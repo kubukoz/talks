@@ -8,25 +8,25 @@ import talks.api.Experiment
 import talks.api.ExtendPlaylistOutput
 import talks.api.PlaylistId
 import talks.api.PlaylistNotFound
-import talks.api.TalkService
+import talks.api.PlaylistService
 
-object TalkServiceImpl {
+object PlaylistServiceImpl {
 
   private val playlistSize = 5
 
   def instance(
     using generator: PlaylistGenerator,
-    talks: TalkRepository,
+    items: ItemRepository,
     rules: RuleRepository,
     recommendations: RecommendationRepository,
     randomizer: Randomizer,
-  ): TalkService[IO] =
-    new TalkService[IO] {
+  ): PlaylistService[IO] =
+    new PlaylistService[IO] {
 
       def createPlaylist(experiments: Option[List[Experiment]]): IO[CreatePlaylistOutput] =
         for {
           playlistId <- UUIDGen.randomUUID[IO].map(PlaylistId(_))
-          candidates <- talks.getAll
+          candidates <- items.getAll
           config <- rules.getAll
           steps <- generator.generate(
             config,
@@ -36,7 +36,7 @@ object TalkServiceImpl {
             randomizer,
             experiments.orEmpty.toSet,
           )
-          picked = steps.flatMap(_.talk)
+          picked = steps.flatMap(_.item)
           _ <- recommendations.create(playlistId, picked.map(_.id))
         } yield CreatePlaylistOutput(playlistId, picked)
 
@@ -46,9 +46,9 @@ object TalkServiceImpl {
           historyIds <- recommendations
             .get(playlistId)
             .flatMap(IO.fromOption(_)(PlaylistNotFound(playlistId)))
-          candidates <- talks.getAll
+          candidates <- items.getAll
           config <- rules.getAll
-          byId = candidates.map(talk => talk.id -> talk).toMap
+          byId = candidates.map(item => item.id -> item).toMap
           steps <- generator.generate(
             config,
             candidates,
@@ -57,8 +57,8 @@ object TalkServiceImpl {
             randomizer,
             experiments.orEmpty.toSet,
           )
-          picked = steps.flatMap(_.talk)
-          _ <- picked.traverse_(talk => recommendations.append(playlistId, talk.id))
+          picked = steps.flatMap(_.item)
+          _ <- picked.traverse_(item => recommendations.append(playlistId, item.id))
         } yield ExtendPlaylistOutput(picked.headOption)
 
     }

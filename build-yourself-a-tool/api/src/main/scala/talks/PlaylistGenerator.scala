@@ -4,15 +4,15 @@ import cats.effect.IO
 import cats.syntax.all.*
 import talks.api.Experiment
 import talks.api.GenerationStep
+import talks.api.PlaylistItem
 import talks.api.Rule
-import talks.api.Talk
 
 trait PlaylistGenerator {
 
   def generate(
     config: List[Rule],
-    candidates: List[Talk],
-    history: List[Talk],
+    candidates: List[PlaylistItem],
+    history: List[PlaylistItem],
     count: Int,
     randomizer: Randomizer,
     experiments: Set[Experiment],
@@ -22,7 +22,11 @@ trait PlaylistGenerator {
 
 object PlaylistGenerator {
 
-  private final case class State(history: List[Talk], steps: List[GenerationStep], remaining: Int)
+  private final case class State(
+    history: List[PlaylistItem],
+    steps: List[GenerationStep],
+    remaining: Int,
+  )
 
   def instance(
     using engine: RuleEngine
@@ -31,8 +35,8 @@ object PlaylistGenerator {
 
       def generate(
         config: List[Rule],
-        candidates: List[Talk],
-        history: List[Talk],
+        candidates: List[PlaylistItem],
+        history: List[PlaylistItem],
         count: Int,
         randomizer: Randomizer,
         experiments: Set[Experiment],
@@ -45,16 +49,16 @@ object PlaylistGenerator {
             .flatMap { evaluation =>
               val pick =
                 evaluation.matching match {
-                  case Nil      => IO.pure(none[Talk])
+                  case Nil      => IO.pure(none[PlaylistItem])
                   case matching => randomizer.elementOf(matching).map(_.some)
                 }
 
               pick.tupleLeft(evaluation)
             }
             .timed
-            .map { case (elapsed, (evaluation, talk)) =>
+            .map { case (elapsed, (evaluation, item)) =>
               val annotated =
-                talk.fold(evaluation) { picked =>
+                item.fold(evaluation) { picked =>
                   evaluation.copy(rules = evaluation.rules.map { ruleEvaluation =>
                     ruleEvaluation.copy(satisfiesPredicate =
                       engine.satisfiesPredicate(ruleEvaluation.rule, picked)
@@ -66,10 +70,10 @@ object PlaylistGenerator {
                 position = state.history.size + 1,
                 evaluation = annotated,
                 durationNanos = elapsed.toNanos,
-                talk = talk,
+                item = item,
               )
 
-              talk match {
+              item match {
                 case None       => (step :: state.steps).reverse.asRight[State]
                 case Some(next) =>
                   State(state.history :+ next, step :: state.steps, state.remaining - 1)

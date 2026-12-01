@@ -2,12 +2,12 @@ $version: "2.1"
 
 namespace talks.data
 
+use talks.api#ItemId
 use talks.api#Speaker
-use talks.api#TalkId
 
 structure TalkRecord {
     @required
-    id: TalkId
+    id: ItemId
 
     @required
     title: String
@@ -32,4 +32,28 @@ structure TalkRecord {
 
 list TalkRecords {
     member: TalkRecord
+}
+
+structure AdRecord {
+    @required
+    id: ItemId
+
+    @required
+    name: String
+
+    @required
+    slogan: String
+
+    @required
+    logo: String
+
+    @required
+    url: String
+
+    @required
+    tags: [String]
+}
+
+list AdRecords {
+    member: AdRecord
 }

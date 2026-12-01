@@ -12,31 +12,36 @@ import {
   type GenerationStep,
   type Rule,
   type RuleEvaluation,
-  type Talk,
-  type TalkId,
-  TalkIdSchema,
-  type TalkPredicate,
+  type ItemId,
+  ItemIdSchema,
+  type ItemKind,
+  ItemKindSchema,
+  type ItemPredicate,
+  type PlaylistItem,
 } from './generated'
-import { TalkRow } from './TalkRow'
+import { ItemRow, itemTitle } from './ItemRow'
 
 const initialCount = 5
 
-type PredicateKind = 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds'
+type PredicateKind = 'kind' | 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds'
 
 const predicateKinds: Record<PredicateKind, { label: string; defaultValue: string }> = {
+  kind: { label: 'Kind', defaultValue: 'ad' },
   speakerCountry: { label: 'Speaker country', defaultValue: 'PL' },
   hasTag: { label: 'Has tag', defaultValue: 'ai' },
   conference: { label: 'Conference', defaultValue: 'Scalar 2026' },
   maxDurationSeconds: { label: 'Max duration (min)', defaultValue: '30' },
 }
 
-const predicateKind = (predicate: TalkPredicate): PredicateKind => Object.keys(predicate)[0] as PredicateKind
+const predicateKind = (predicate: ItemPredicate): PredicateKind => Object.keys(predicate)[0] as PredicateKind
 
-const predicateValue = (predicate: TalkPredicate): string =>
+const predicateValue = (predicate: ItemPredicate): string =>
   'maxDurationSeconds' in predicate ? String(predicate.maxDurationSeconds / 60) : String(Object.values(predicate)[0])
 
-const makePredicate = (kind: PredicateKind, value: string): TalkPredicate => {
+const makePredicate = (kind: PredicateKind, value: string): ItemPredicate => {
   switch (kind) {
+    case 'kind':
+      return { kind: ItemKindSchema.catch('ad').parse(value) }
     case 'speakerCountry':
       return { speakerCountry: value.toUpperCase() as CountryCode }
     case 'hasTag':
@@ -48,7 +53,8 @@ const makePredicate = (kind: PredicateKind, value: string): TalkPredicate => {
   }
 }
 
-const describePredicate = (predicate: TalkPredicate) => {
+const describePredicate = (predicate: ItemPredicate) => {
+  if ('kind' in predicate) return predicate.kind === 'ad' ? 'is an ad' : 'is a talk'
   if ('speakerCountry' in predicate) return `has a speaker from ${predicate.speakerCountry}`
   if ('hasTag' in predicate) return `is tagged "${predicate.hasTag}"`
   if ('conference' in predicate) return `is from ${predicate.conference}`
@@ -71,11 +77,11 @@ const describeRule = (rule: Rule) => {
       'No repeats'
     ) : 'require' in rule ? (
       <>
-        Every talk <span className="predicate">{describePredicate(rule.require.talk)}</span>
+        Every item <span className="predicate">{describePredicate(rule.require.item)}</span>
       </>
     ) : (
       <>
-        Exactly {rule.spacing.n} apart: talk that <span className="predicate">{describePredicate(rule.spacing.talk)}</span>
+        Exactly {rule.spacing.n} apart: item that <span className="predicate">{describePredicate(rule.spacing.item)}</span>
       </>
     )
   return (
@@ -101,9 +107,9 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
     case 'noRepeats':
       return { noRepeats: { skippable } }
     case 'require':
-      return { require: { skippable, talk: { hasTag: 'ai' } } }
+      return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
-      return { spacing: { skippable, n: 3, talk: { speakerCountry: 'PL' as CountryCode } } }
+      return { spacing: { skippable, n: 3, item: { speakerCountry: 'PL' as CountryCode } } }
   }
 }
 
@@ -166,12 +172,12 @@ const PredicateEditor = ({
   onChange,
   diff,
 }: {
-  predicate: TalkPredicate
-  onChange: (predicate: TalkPredicate) => void
+  predicate: ItemPredicate
+  onChange: (predicate: ItemPredicate) => void
   diff: RuleDiff | undefined
 }) => (
   <div className="row predicate">
-    <span className="label">Talk</span>
+    <span className="label">Item</span>
     <select
       className={differs(diff, 'predicateKind')}
       value={predicateKind(predicate)}
@@ -186,12 +192,26 @@ const PredicateEditor = ({
         </option>
       ))}
     </select>
-    <input
-      className={differs(diff, 'predicateValue')}
-      type={predicateKind(predicate) === 'maxDurationSeconds' ? 'number' : 'text'}
-      value={predicateValue(predicate)}
-      onChange={(e) => onChange(makePredicate(predicateKind(predicate), e.target.value))}
-    />
+    {'kind' in predicate ? (
+      <select
+        className={differs(diff, 'predicateValue')}
+        value={predicate.kind}
+        onChange={(e) => onChange({ kind: e.target.value as ItemKind })}
+      >
+        {ItemKindSchema.options.map((kind) => (
+          <option key={kind} value={kind}>
+            {kind}
+          </option>
+        ))}
+      </select>
+    ) : (
+      <input
+        className={differs(diff, 'predicateValue')}
+        type={predicateKind(predicate) === 'maxDurationSeconds' ? 'number' : 'text'}
+        value={predicateValue(predicate)}
+        onChange={(e) => onChange(makePredicate(predicateKind(predicate), e.target.value))}
+      />
+    )}
   </div>
 )
 
@@ -259,8 +279,8 @@ const RuleEditor = ({
     {'require' in rule && (
       <>
         <PredicateEditor
-          predicate={rule.require.talk}
-          onChange={(talk) => onChange({ require: { ...rule.require, talk } })}
+          predicate={rule.require.item}
+          onChange={(item) => onChange({ require: { ...rule.require, item } })}
           diff={diff}
         />
       </>
@@ -279,8 +299,8 @@ const RuleEditor = ({
           <span className="hint">matches exactly this far apart</span>
         </div>
         <PredicateEditor
-          predicate={rule.spacing.talk}
-          onChange={(talk) => onChange({ spacing: { ...rule.spacing, talk } })}
+          predicate={rule.spacing.item}
+          onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
           diff={diff}
         />
       </>
@@ -323,8 +343,8 @@ const EvaluationRow = ({
         <details>
           <summary>{evaluation.rejected.length}</summary>
           <ul>
-            {evaluation.rejected.map((talk) => (
-              <li key={talk.id}>{talk.title}</li>
+            {evaluation.rejected.map((item) => (
+              <li key={item.id}>{itemTitle(item)}</li>
             ))}
           </ul>
         </details>
@@ -370,17 +390,17 @@ const canonical = (value: unknown): string =>
 const isHovered = (rule: Rule, hoveredRule: Rule | undefined) =>
   hoveredRule !== undefined && canonical(rule) === canonical(hoveredRule)
 
-const rulePredicate = (rule: Rule): TalkPredicate | undefined =>
-  'require' in rule ? rule.require.talk : 'spacing' in rule ? rule.spacing.talk : undefined
+const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
+  'require' in rule ? rule.require.item : 'spacing' in rule ? rule.spacing.item : undefined
 
 const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
-  if (!rule || !step.talk) return { className: '' }
+  if (!rule || !step.item) return { className: '' }
   const key = canonical(rule)
   const evaluation = step.evaluation.rules.find((e) => canonical(e.rule) === key)
   if (!evaluation) return { className: '' }
-  const talkId = step.talk.id
+  const itemId = step.item.id
   return {
-    className: evaluation.rejected.some((talk) => talk.id === talkId) ? 'rejected' : 'matched',
+    className: evaluation.rejected.some((item) => item.id === itemId) ? 'rejected' : 'matched',
     predicate: evaluation.satisfiesPredicate ? rulePredicate(rule) : undefined,
   }
 }
@@ -393,19 +413,19 @@ type Mismatch = MismatchLocation & {
   ruleA: Rule | undefined
   ruleB: Rule | undefined
   diffs: Diff[]
-  // The first position where the generated talks differ, if they do at all (otherwise only the trace differs).
+  // The first position where the generated items differ, if they do at all (otherwise only the trace differs).
   resultPosition: number | undefined
 }
 
 const firstResultMismatch = (a: Entry[], b: Entry[]): number | undefined => {
   for (let k = 0; k < Math.max(a.length, b.length); k++) {
     const [sa, sb] = [a[k]?.step, b[k]?.step]
-    if (!sa || !sb || (sa.talk?.id ?? null) !== (sb.talk?.id ?? null)) return (sa ?? sb)!.position
+    if (!sa || !sb || (sa.item?.id ?? null) !== (sb.item?.id ?? null)) return (sa ?? sb)!.position
   }
   return undefined
 }
 
-const titles = (talks: Talk[]) => talks.map((talk) => talk.title).join('\n')
+const titles = (items: PlaylistItem[]) => items.map(itemTitle).join('\n')
 
 // Deterministic parts of a rule evaluation, in the order the engine produces them. Timings are left out.
 const evaluationFields: [string, (evaluation: RuleEvaluation) => string][] = [
@@ -451,7 +471,7 @@ const firstTraceMismatch = (a: Entry[], b: Entry[]): Omit<Mismatch, 'resultPosit
     }
     const diffs = diffsOf(sa, sb, [
       ['final candidates', (s) => titles(s.evaluation.matching)],
-      ['picked talk', (s) => s.talk?.title ?? 'none'],
+      ['picked item', (s) => (s.item ? itemTitle(s.item) : 'none')],
     ])
     if (diffs.length > 0) return { position: sa.position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs }
   }
@@ -547,7 +567,7 @@ const StepView = ({
   onSeed: (seed: number) => void
   // Set when this step holds the first trace mismatch between compared panes.
   mismatch: MismatchLocation | undefined
-  // Whether this step is the first one whose picked talk differs between compared panes.
+  // Whether this step is the first one whose picked item differs between compared panes.
   resultMismatch: boolean
   focusRequest: FocusRequest | undefined
 }) => {
@@ -577,12 +597,12 @@ const StepView = ({
       className={`step ${highlight.className} ${mismatch ? 'trace-mismatch' : ''} ${resultMismatch ? 'result-mismatch' : ''}`}
     >
       <div className="card" onClick={onCardClick}>
-        {step.talk ? (
-          <TalkRow talk={step.talk} position={step.position} highlight={highlight.predicate} />
+        {step.item ? (
+          <ItemRow item={step.item} position={step.position} highlight={highlight.predicate} />
         ) : (
-          <div className="talk none">
+          <div className="item none">
             <span className="index">{step.position}</span>
-            <span>No talk matched the rules.</span>
+            <span>Nothing matched the rules.</span>
           </div>
         )}
       </div>
@@ -702,14 +722,14 @@ const readUrl = () => {
   if (params.has(`${paramPrefix(1)}rules`)) panes.push(readPane(1))
   return {
     seeds: params.get('seeds') ?? '',
-    history: parseParam(params, 'history', z.array(TalkIdSchema)) ?? [],
+    history: parseParam(params, 'history', z.array(ItemIdSchema)) ?? [],
     panes,
   }
 }
 
 // The URL holds the user-supplied inputs only. Results are reproduced from them: with seeds filled in, a link
-// regenerates the same talks on load.
-const writeUrl = (panes: Pane[], seeds: string, history: TalkId[]) => {
+// regenerates the same items on load.
+const writeUrl = (panes: Pane[], seeds: string, history: ItemId[]) => {
   const params = new URLSearchParams()
   panes.forEach((pane, i) => {
     const prefix = paramPrefix(i)
@@ -725,9 +745,9 @@ const writeUrl = (panes: Pane[], seeds: string, history: TalkId[]) => {
   if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', url)
 }
 
-const historyOf = (entries: Entry[]) => entries.flatMap(({ step }) => (step.talk ? [step.talk.id] : []))
+const historyOf = (entries: Entry[]) => entries.flatMap(({ step }) => (step.item ? [step.item.id] : []))
 
-const execute = async (call: Call, base: TalkId[], entries: Entry[]): Promise<Entry[]> => {
+const execute = async (call: Call, base: ItemId[], entries: Entry[]): Promise<Entry[]> => {
   const { trace } = await previewApi.preview({
     rules: call.rules,
     seed: call.seed,
@@ -738,12 +758,12 @@ const execute = async (call: Call, base: TalkId[], entries: Entry[]): Promise<En
   return [...entries, ...trace.map((step) => ({ step, seed: call.seed }))]
 }
 
-// Make the calls in order. Once a call ends the sequence (no talk matched), later ones are skipped, as One more is.
-const replay = (calls: Call[], history: TalkId[]) =>
+// Make the calls in order. Once a call ends the sequence (nothing matched), later ones are skipped, as One more is.
+const replay = (calls: Call[], history: ItemId[]) =>
   calls.reduce<Promise<Entry[]>>(
     (entries, call) =>
       entries.then((previous) =>
-        previous.length > 0 && !previous[previous.length - 1].step.talk ? previous : execute(call, history, previous),
+        previous.length > 0 && !previous[previous.length - 1].step.item ? previous : execute(call, history, previous),
       ),
     Promise.resolve([]),
   )
@@ -755,7 +775,7 @@ const describeError = (error: unknown) =>
       ? error.message
       : String(error)
 
-const isExhausted = (pane: Pane) => pane.entries.length > 0 && !pane.entries[pane.entries.length - 1].step.talk
+const isExhausted = (pane: Pane) => pane.entries.length > 0 && !pane.entries[pane.entries.length - 1].step.item
 
 const PaneView = ({
   pane,
@@ -776,13 +796,13 @@ const PaneView = ({
   ruleDiffs: RuleDiff[] | undefined
   // The other compared config's experiments, to highlight differences.
   otherExperiments: Experiment[] | undefined
-  base: TalkId[]
+  base: ItemId[]
   mismatch: Mismatch | undefined
   focusRequest: FocusRequest | undefined
   pane: Pane
   label: string | undefined
   defaultRules: Rule[] | undefined
-  byId: Map<TalkId, Talk>
+  byId: Map<ItemId, PlaylistItem>
   hoveredRule: Rule | undefined
   onHover: (rule: Rule | undefined) => void
   onChange: (pane: Pane) => void
@@ -871,14 +891,14 @@ const PaneView = ({
       </aside>
       <div className="results">
         {base.length > 0 && entries.length > 0 && (
-          <ol className="talks injected">
+          <ol className="items injected">
             {base.map((id, i) => {
-              const talk = byId.get(id)
-              return talk ? <TalkRow key={i} talk={talk} position={i + 1} /> : null
+              const item = byId.get(id)
+              return item ? <ItemRow key={i} item={item} position={i + 1} /> : null
             })}
           </ol>
         )}
-        <ol className="talks">
+        <ol className="items">
           {entries.map((entry, i) => (
             <StepView
               key={i}
@@ -892,7 +912,7 @@ const PaneView = ({
             />
           ))}
         </ol>
-        {isExhausted(pane) && <p className="meta">No talk matched, so the sequence ends here.</p>}
+        {isExhausted(pane) && <p className="meta">Nothing matched, so the sequence ends here.</p>}
       </div>
     </div>
   )
@@ -901,11 +921,11 @@ const PaneView = ({
 export const Preview = ({ active }: { active: boolean }) => {
   const [initial] = useState(readUrl)
   const [defaultRules, setDefaultRules] = useState<Rule[]>()
-  const [talks, setTalks] = useState<Talk[]>()
+  const [items, setItems] = useState<PlaylistItem[]>()
   const [panes, setPanes] = useState<Pane[]>(() =>
     initial.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
   )
-  const [history, setHistory] = useState<TalkId[]>(initial.history)
+  const [history, setHistory] = useState<ItemId[]>(initial.history)
   const [seedText, setSeedText] = useState(initial.seeds)
   // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
   const [callSeeds, setCallSeeds] = useState<number[]>([])
@@ -918,12 +938,12 @@ export const Preview = ({ active }: { active: boolean }) => {
 
   useEffect(() => {
     let active = true
-    Promise.all([previewApi.getDefaultRules({}), previewApi.listTalks({})])
-      .then(([{ rules }, { talks }]) => {
+    Promise.all([previewApi.getDefaultRules({}), previewApi.listItems({})])
+      .then(([{ rules }, { items }]) => {
         if (active) {
           setDefaultRules(rules)
           setPanes((current) => current.map((pane) => ({ ...pane, rules: pane.rules ?? toEntries(rules) })))
-          setTalks(talks)
+          setItems(items)
         }
       })
       .catch((e) => active && setError(describeError(e)))
@@ -939,7 +959,7 @@ export const Preview = ({ active }: { active: boolean }) => {
   }, [active, allRulesLoaded, panes, seedText, history])
 
   const seeds = parseSeeds(seedText)
-  const byId = new Map((talks ?? []).map((talk) => [talk.id, talk]))
+  const byId = new Map((items ?? []).map((item) => [item.id, item]))
   const generated = panes.some((pane) => pane.entries.length > 0)
   const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
   const comparing = panes.length > 1
@@ -957,7 +977,7 @@ export const Preview = ({ active }: { active: boolean }) => {
 
   // (Re)generate a pane's results from scratch: the given seeds' calls, made with the pane's own config.
   // Every input change goes through here, so results always reflect the inputs shown next to them.
-  const regenerate = (index: number, pane: Pane, seedsUsed: number[], fromHistory: TalkId[]): Promise<void> => {
+  const regenerate = (index: number, pane: Pane, seedsUsed: number[], fromHistory: ItemId[]): Promise<void> => {
     if (seedsUsed.length === 0) return Promise.resolve()
     const token = ++requestCounter.current
     requests.current[index] = token
@@ -966,7 +986,7 @@ export const Preview = ({ active }: { active: boolean }) => {
     })
   }
 
-  const regenerateAll = async (seedsUsed: number[], fromHistory: TalkId[], current: Pane[] = panes) => {
+  const regenerateAll = async (seedsUsed: number[], fromHistory: ItemId[], current: Pane[] = panes) => {
     setLoading(true)
     setError(undefined)
     try {
@@ -997,7 +1017,7 @@ export const Preview = ({ active }: { active: boolean }) => {
     regenerateAll(next, history)
   }
 
-  // One more call on every pane that hasn't run out of talks.
+  // One more call on every pane that hasn't run out of items.
   const oneMore = async () => {
     const seed = nextSeed(callSeeds.length)
     const next = [...callSeeds, seed]
@@ -1034,7 +1054,7 @@ export const Preview = ({ active }: { active: boolean }) => {
       regenerate(index, pane, callSeeds, history).catch((e) => setError(describeError(e)))
   }
 
-  const updateHistory = (next: TalkId[]) => {
+  const updateHistory = (next: ItemId[]) => {
     setHistory(next)
     regenerateAll(callSeeds, next)
   }
@@ -1072,16 +1092,16 @@ export const Preview = ({ active }: { active: boolean }) => {
         <section>
           <h2>History</h2>
           {history.length === 0 ? (
-            <p className="hint">Empty. Generated talks start at position 1.</p>
+            <p className="hint">Empty. Generated items start at position 1.</p>
           ) : (
             <ol className="history-list">
               {history.map((id, i) => (
-                <li key={i}>{byId.get(id)?.title ?? id}</li>
+                <li key={i}>{byId.has(id) ? itemTitle(byId.get(id)!) : id}</li>
               ))}
             </ol>
           )}
           <div className="actions">
-            <button className="secondary" onClick={() => setCrafting(true)} disabled={!talks}>
+            <button className="secondary" onClick={() => setCrafting(true)} disabled={!items}>
               Craft history
             </button>
             <button className="secondary" onClick={() => updateHistory([])} disabled={history.length === 0}>
@@ -1143,8 +1163,8 @@ export const Preview = ({ active }: { active: boolean }) => {
           />
         ))}
       </div>
-      {crafting && talks && (
-        <CraftHistory talks={talks} history={history} onSave={updateHistory} onClose={() => setCrafting(false)} />
+      {crafting && items && (
+        <CraftHistory items={items} history={history} onSave={updateHistory} onClose={() => setCrafting(false)} />
       )}
     </div>
   )

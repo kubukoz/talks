@@ -1,7 +1,7 @@
 import { fetchTransport } from '@polyvariant/smithy-ts-runtime'
-import { PreviewServiceClient, TalkServiceClient } from './generated'
+import { PreviewServiceClient, PlaylistServiceClient } from './generated'
 
 const transport = fetchTransport()
 
-export const talkApi = new TalkServiceClient(transport)
+export const playlistApi = new PlaylistServiceClient(transport)
 export const previewApi = new PreviewServiceClient(transport)

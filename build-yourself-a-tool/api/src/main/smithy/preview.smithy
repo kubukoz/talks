@@ -8,7 +8,7 @@ use alloy#simpleRestJson
 service PreviewService {
     operations: [
         GetDefaultRules
-        ListTalks
+        ListItems
         Preview
     ]
 }
@@ -25,13 +25,13 @@ operation GetDefaultRules {
 }
 
 @readonly
-@http(method: "GET", uri: "/api/preview/talks")
-operation ListTalks {
+@http(method: "GET", uri: "/api/preview/items")
+operation ListItems {
     input := {}
 
     output := {
         @required
-        talks: [Talk]
+        items: [PlaylistItem]
     }
 }
 
@@ -49,7 +49,7 @@ operation Preview {
         count: Integer = 5
 
         @required
-        history: [TalkId] = []
+        history: [ItemId] = []
     }
 
     output := {
@@ -58,13 +58,13 @@ operation Preview {
     }
 
     errors: [
-        UnknownTalk
+        UnknownItem
     ]
 }
 
 @error("client")
 @httpError(400)
-structure UnknownTalk {
+structure UnknownItem {
     @required
-    talkId: TalkId
+    itemId: ItemId
 }

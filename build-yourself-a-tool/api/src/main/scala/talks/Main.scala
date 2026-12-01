@@ -8,27 +8,27 @@ import org.http4s.server.Router
 import org.http4s.server.staticcontent.resourceServiceBuilder
 import smithy4s.http4s.SimpleRestJsonBuilder
 import talks.api.CountryCode
+import talks.api.ItemPredicate
 import talks.api.Rule
-import talks.api.TalkPredicate
 
 object Main extends IOApp.Simple {
 
   def run: IO[Unit] = {
     for {
-      given TalkRepository <- TalkRepository.resources.toResource
+      given ItemRepository <- ItemRepository.resources.toResource
       given RuleRepository = RuleRepository.const(
         List(
-          Rule.Requirement(TalkPredicate.maxDurationSeconds(30 * 60)),
+          Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
           Rule.NoRepeats(),
-          Rule.Spacing(2, TalkPredicate.hasTag("ai")),
-          Rule.Spacing(3, TalkPredicate.speakerCountry(CountryCode("PL")), skippable = true),
+          Rule.Spacing(2, ItemPredicate.hasTag("ai")),
+          Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
         )
       )
       given RecommendationRepository <- RecommendationRepository.inMemory.toResource
       given Randomizer <- Randomizer.secure.toResource
       given RuleEngine = RuleEngine.instance
       given PlaylistGenerator = PlaylistGenerator.instance
-      talkRoutes <- SimpleRestJsonBuilder.routes(TalkServiceImpl.instance).resource
+      playlistRoutes <- SimpleRestJsonBuilder.routes(PlaylistServiceImpl.instance).resource
       previewRoutes <- SimpleRestJsonBuilder.routes(PreviewServiceImpl.instance).resource
       _ <-
         EmberServerBuilder
@@ -36,7 +36,7 @@ object Main extends IOApp.Simple {
           .withHttpApp(
             Router(
               "/api/thumbnails" -> resourceServiceBuilder[IO]("/").toRoutes,
-              "/" -> (talkRoutes <+> previewRoutes),
+              "/" -> (playlistRoutes <+> previewRoutes),
             ).orNotFound
           )
           .build

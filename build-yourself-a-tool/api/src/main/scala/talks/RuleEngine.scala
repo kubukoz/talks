@@ -10,22 +10,23 @@ import hearth.kindlings.catsderivation.extensions.*
 import smithy4s.Document
 import talks.api.Evaluation
 import talks.api.Experiment
+import talks.api.ItemKind
+import talks.api.ItemPredicate
+import talks.api.PlaylistItem
 import talks.api.Rule
 import talks.api.RuleEvaluation
 import talks.api.RuleOutcome
-import talks.api.Talk
-import talks.api.TalkPredicate
 
 trait RuleEngine {
 
   def evaluate(
     rules: List[Rule],
-    candidates: List[Talk],
-    history: List[Talk],
+    candidates: List[PlaylistItem],
+    history: List[PlaylistItem],
     experiments: Set[Experiment],
   ): IO[Evaluation]
 
-  def satisfiesPredicate(rule: Rule, talk: Talk): Option[Boolean]
+  def satisfiesPredicate(rule: Rule, item: PlaylistItem): Option[Boolean]
 }
 
 object RuleEngine {
@@ -35,14 +36,15 @@ object RuleEngine {
 
       def evaluate(
         rules: List[Rule],
-        candidates: List[Talk],
-        history: List[Talk],
+        candidates: List[PlaylistItem],
+        history: List[PlaylistItem],
         experiments: Set[Experiment],
       ): IO[Evaluation] = {
         val position = history.size + 1
         val neverSkippable = experiments.contains(Experiment.NEVER_SKIPPABLE)
 
-        def evaluateRule(rule: Rule, remaining: List[Talk]): IO[(List[Talk], RuleEvaluation)] =
+        def evaluateRule(rule: Rule, remaining: List[PlaylistItem])
+          : IO[(List[PlaylistItem], RuleEvaluation)] =
           IO(applyRule(rule, remaining, history, position).run).timed.map {
             case (elapsed, (diagnostics, split)) =>
               val (matched, rejected) = split.getOrElse((remaining, Nil))
@@ -99,9 +101,10 @@ object RuleEngine {
         }
       }
 
-      def satisfiesPredicate(rule: Rule, talk: Talk): Option[Boolean] = predicateOf(rule).map(
-        satisfies(_, talk)
-      )
+      def satisfiesPredicate(rule: Rule, item: PlaylistItem): Option[Boolean] = predicateOf(rule)
+        .map(
+          satisfies(_, item)
+        )
 
     }
 
@@ -124,12 +127,12 @@ object RuleEngine {
 
   private def applyRule(
     rule: Rule,
-    candidates: List[Talk],
-    history: List[Talk],
+    candidates: List[PlaylistItem],
+    history: List[PlaylistItem],
     position: Int,
-  ): Logged[Option[(List[Talk], List[Talk])]] = {
-    def expect(predicate: TalkPredicate, expected: Boolean)
-      : Logged[Option[(List[Talk], List[Talk])]] = {
+  ): Logged[Option[(List[PlaylistItem], List[PlaylistItem])]] = {
+    def expect(predicate: ItemPredicate, expected: Boolean)
+      : Logged[Option[(List[PlaylistItem], List[PlaylistItem])]] = {
       val (matching, other) = candidates.partition(satisfies(predicate, _))
       val (kept, rejected) =
         if (expected)
@@ -141,14 +144,14 @@ object RuleEngine {
         "mustSatisfy" -> Document.DBoolean(expected),
         "satisfyingCandidates" -> number(matching.size),
       ) *>
-        log(s"Position $position needs a talk that ${describe(predicate, expected)}")
+        log(s"Position $position needs an item that ${describe(predicate, expected)}")
           .as((kept, rejected).some)
     }
 
     rule match {
       case Rule.NoRepeats(_) =>
         val seen = history.map(_.id).toSet
-        val (fresh, repeats) = candidates.partition(talk => !seen(talk.id))
+        val (fresh, repeats) = candidates.partition(item => !seen(item.id))
         context("alreadyPlayed" -> number(seen.size)).as((fresh, repeats).some)
 
       case Rule.Requirement(predicate, _) => expect(predicate, true)
@@ -157,7 +160,7 @@ object RuleEngine {
         history.lastIndexWhere(satisfies(predicate, _)) match {
           case -1 =>
             log(
-              s"No earlier talk ${describe(predicate, true)}, so spacing starts once one is played"
+              s"No earlier item ${describe(predicate, true)}, so spacing starts once one is played"
             )
               .as(None)
           case lastIndex =>
@@ -179,44 +182,67 @@ object RuleEngine {
     }
   }
 
-  private def predicateOf(rule: Rule): Option[TalkPredicate] =
+  private def predicateOf(rule: Rule): Option[ItemPredicate] =
     rule match {
       case Rule.NoRepeats(_)              => None
       case Rule.Requirement(predicate, _) => Some(predicate)
       case Rule.Spacing(_, predicate, _)  => Some(predicate)
     }
 
-  private def describe(predicate: TalkPredicate, positive: Boolean): String =
+  private def describe(predicate: ItemPredicate, positive: Boolean): String =
     predicate match {
-      case TalkPredicate.SpeakerCountryCase(country) =>
+      case ItemPredicate.KindCase(kind) =>
+        if (positive)
+          s"is ${noun(kind)}"
+        else
+          s"is not ${noun(kind)}"
+      case ItemPredicate.SpeakerCountryCase(country) =>
         if (positive)
           s"has a speaker from $country"
         else
           s"has no speaker from $country"
-      case TalkPredicate.HasTagCase(tag) =>
+      case ItemPredicate.HasTagCase(tag) =>
         if (positive)
           s"is tagged \"$tag\""
         else
           s"is not tagged \"$tag\""
-      case TalkPredicate.ConferenceCase(conference) =>
+      case ItemPredicate.ConferenceCase(conference) =>
         if (positive)
           s"is from $conference"
         else
           s"is not from $conference"
-      case TalkPredicate.MaxDurationSecondsCase(max) =>
+      case ItemPredicate.MaxDurationSecondsCase(max) =>
         if (positive)
           s"is at most ${max / 60} min"
         else
           s"is longer than ${max / 60} min"
     }
 
-  private def satisfies(predicate: TalkPredicate, talk: Talk): Boolean =
-    predicate match {
-      case TalkPredicate.SpeakerCountryCase(country) =>
+  private def noun(kind: ItemKind): String =
+    kind match {
+      case ItemKind.AD   => "an ad"
+      case ItemKind.TALK => "a talk"
+    }
+
+  private def satisfies(predicate: ItemPredicate, item: PlaylistItem): Boolean =
+    (predicate, item) match {
+      case (ItemPredicate.KindCase(kind), _)  => kindOf(item) == kind
+      case (ItemPredicate.HasTagCase(tag), _) => item.tags.contains(tag)
+      case (ItemPredicate.SpeakerCountryCase(country), talk: PlaylistItem.Talk) =>
         talk.speakers.exists(_.country.contains(country))
-      case TalkPredicate.HasTagCase(tag)             => talk.tags.contains(tag)
-      case TalkPredicate.ConferenceCase(conference)  => talk.conference == conference
-      case TalkPredicate.MaxDurationSecondsCase(max) => talk.durationSeconds <= max
+      case (ItemPredicate.ConferenceCase(conference), talk: PlaylistItem.Talk) =>
+        talk.conference == conference
+      case (ItemPredicate.MaxDurationSecondsCase(max), talk: PlaylistItem.Talk) =>
+        talk.durationSeconds <= max
+      // Ads take no time, so they fit any duration limit.
+      case (ItemPredicate.MaxDurationSecondsCase(_), _: PlaylistItem.Ad) => true
+      case (_, _: PlaylistItem.Ad)                                       => false
+    }
+
+  private def kindOf(item: PlaylistItem): ItemKind =
+    item match {
+      case _: PlaylistItem.Talk => ItemKind.TALK
+      case _: PlaylistItem.Ad   => ItemKind.AD
     }
 
 }

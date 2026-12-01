@@ -6,7 +6,7 @@ structure GenerationStep {
     @required
     position: Integer
 
-    talk: Talk
+    item: PlaylistItem
 
     @required
     evaluation: Evaluation
@@ -17,7 +17,7 @@ structure GenerationStep {
 
 structure Evaluation {
     @required
-    matching: [Talk]
+    matching: [PlaylistItem]
 
     @required
     rules: [RuleEvaluation]
@@ -37,7 +37,7 @@ structure RuleEvaluation {
     matchedAfter: Integer
 
     @required
-    rejected: [Talk]
+    rejected: [PlaylistItem]
 
     @required
     durationNanos: Long

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ad-cats",
+    "name": "Cats",
+    "slogan": "Abstractions so general, they purr in any effect.",
+    "logo": "logos/cats.svg",
+    "url": "https://github.com/typelevel/cats",
+    "tags": ["fp", "typeclasses", "scala", "typelevel"]
+  },
+  {
+    "id": "ad-cats-effect",
+    "name": "Cats Effect",
+    "slogan": "Millions of fibers. Zero thread pools to babysit.",
+    "logo": "logos/cats-effect.png",
+    "url": "https://github.com/typelevel/cats-effect",
+    "tags": ["asynchronous", "effects", "fp", "scala", "typeclasses"]
+  },
+  {
+    "id": "ad-fs2",
+    "name": "fs2",
+    "slogan": "Streams that compose. Resources that close.",
+    "logo": "logos/fs2.png",
+    "url": "https://github.com/typelevel/fs2",
+    "tags": ["fp", "functional-programming", "scala", "stream", "streaming-computation"]
+  },
+  {
+    "id": "ad-http4s",
+    "name": "http4s",
+    "slogan": "Your server is just a function. Finally.",
+    "logo": "logos/http4s.svg",
+    "url": "https://github.com/http4s/http4s",
+    "tags": ["cats", "fs2", "http", "http-client", "http-server", "scala", "typelevel"]
+  },
+  {
+    "id": "ad-smithy4s",
+    "name": "Smithy4s",
+    "slogan": "Write the spec once. Get the server, the client and the docs.",
+    "logo": "logos/smithy4s.svg",
+    "url": "https://github.com/disneystreaming/smithy4s",
+    "tags": ["codegen", "http", "json", "scala", "scala-js", "scala-native", "smithy", "xml"]
+  }
+]

@@ -2,11 +2,13 @@ $version: "2.1"
 
 namespace talks.api
 
+use alloy#discriminated
 use alloy#simpleRestJson
 use alloy#uuidFormat
+use smithy4s.meta#adt
 
 @simpleRestJson
-service TalkService {
+service PlaylistService {
     operations: [
         CreatePlaylist
         ExtendPlaylist
@@ -22,7 +24,7 @@ operation CreatePlaylist {
         playlistId: PlaylistId
 
         @required
-        talks: [Talk]
+        items: [PlaylistItem]
     }
 }
 
@@ -35,7 +37,7 @@ operation ExtendPlaylist {
     }
 
     output := {
-        talk: Talk
+        item: PlaylistItem
     }
 
     errors: [
@@ -53,12 +55,26 @@ structure PlaylistNotFound {
 @uuidFormat
 string PlaylistId
 
-string TalkId
+string ItemId
 
-structure Talk {
+/// Anything that can take a position in a playlist.
+@adt
+@discriminated("type")
+union PlaylistItem {
+    talk: Talk
+    ad: Ad
+}
+
+@mixin
+structure ItemFields {
     @required
-    id: TalkId
+    id: ItemId
 
+    @required
+    tags: [String]
+}
+
+structure Talk with [ItemFields] {
     @required
     conference: String
 
@@ -78,9 +94,26 @@ structure Talk {
     thumbnailUrl: String
 
     abstract: String
+}
+
+/// A promoted Scala library.
+structure Ad with [ItemFields] {
+    @required
+    name: String
 
     @required
-    tags: [String]
+    slogan: String
+
+    @required
+    logoUrl: String
+
+    @required
+    url: String
+}
+
+enum ItemKind {
+    TALK = "talk"
+    AD = "ad"
 }
 
 structure Speaker {

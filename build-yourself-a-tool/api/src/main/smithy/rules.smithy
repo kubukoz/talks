@@ -21,7 +21,7 @@ structure NoRepeats with [Skippable] {}
 
 structure Requirement with [Skippable] {
     @required
-    talk: TalkPredicate
+    item: ItemPredicate
 }
 
 structure Spacing with [Skippable] {
@@ -30,10 +30,11 @@ structure Spacing with [Skippable] {
     n: Integer
 
     @required
-    talk: TalkPredicate
+    item: ItemPredicate
 }
 
-union TalkPredicate {
+union ItemPredicate {
+    kind: ItemKind
     speakerCountry: CountryCode
     hasTag: String
     conference: String

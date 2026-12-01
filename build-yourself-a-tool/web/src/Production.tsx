@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
-import { talkApi } from './api'
-import type { PlaylistId, Talk } from './generated'
-import { TalkRow } from './TalkRow'
+import { playlistApi } from './api'
+import type { PlaylistId, PlaylistItem } from './generated'
+import { ItemRow } from './ItemRow'
 
 export const Production = () => {
   const [playlistId, setPlaylistId] = useState<PlaylistId>()
-  const [playlist, setPlaylist] = useState<Talk[]>([])
+  const [playlist, setPlaylist] = useState<PlaylistItem[]>([])
   const [loading, setLoading] = useState(true)
   const [exhausted, setExhausted] = useState(false)
 
   useEffect(() => {
     let active = true
-    talkApi.createPlaylist({}).then(({ playlistId, talks }) => {
+    playlistApi.createPlaylist({}).then(({ playlistId, items }) => {
       if (active) {
         setPlaylistId(playlistId)
-        setPlaylist(talks)
+        setPlaylist(items)
         setLoading(false)
       }
     })
@@ -26,9 +26,9 @@ export const Production = () => {
   const more = async (playlistId: PlaylistId) => {
     setLoading(true)
     try {
-      const { talk } = await talkApi.extendPlaylist({ playlistId })
-      if (talk) setPlaylist((current) => [...current, talk])
-      setExhausted(!talk)
+      const { item } = await playlistApi.extendPlaylist({ playlistId })
+      if (item) setPlaylist((current) => [...current, item])
+      setExhausted(!item)
     } finally {
       setLoading(false)
     }
@@ -37,15 +37,15 @@ export const Production = () => {
   return (
     <div className="production">
       <h1>Your playlist</h1>
-      <ol className="talks">
-        {playlist.map((talk, i) => (
-          <li key={talk.id}>
-            <TalkRow talk={talk} position={i + 1} />
+      <ol className="items">
+        {playlist.map((item, i) => (
+          <li key={item.id}>
+            <ItemRow item={item} position={i + 1} />
           </li>
         ))}
       </ol>
       {exhausted ? (
-        <p className="meta">That's every talk we have.</p>
+        <p className="meta">That's everything we have.</p>
       ) : (
         <button onClick={() => playlistId && more(playlistId)} disabled={loading || !playlistId}>
           {loading ? 'Loading...' : 'One more'}
