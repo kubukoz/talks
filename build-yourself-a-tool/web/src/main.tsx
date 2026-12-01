@@ -36,8 +36,6 @@ const themes = ['system', 'light', 'dark'] as const
 
 type Theme = (typeof themes)[number]
 
-const themeLabels: Record<Theme, string> = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' }
-
 const storedTheme = (): Theme => {
   try {
     const value = localStorage.getItem('theme')
@@ -46,6 +44,8 @@ const storedTheme = (): Theme => {
     return 'system'
   }
 }
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
 const useTheme = () => {
   const [theme, setTheme] = useState<Theme>(storedTheme)
@@ -60,14 +60,24 @@ const useTheme = () => {
     }
   }, [theme])
 
-  const next = () => setTheme(themes[(themes.indexOf(theme) + 1) % themes.length])
+  const [systemDark, setSystemDark] = useState(() => darkQuery.matches)
 
-  return [theme, next] as const
+  useEffect(() => {
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    darkQuery.addEventListener('change', onChange)
+    return () => darkQuery.removeEventListener('change', onChange)
+  }, [])
+
+  const effective = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
+  const toggle = () => setTheme(effective === 'dark' ? 'light' : 'dark')
+  const useSystem = () => setTheme('system')
+
+  return { theme, effective, toggle, useSystem }
 }
 
 const App = () => {
   const [path, navigate] = usePath()
-  const [theme, nextTheme] = useTheme()
+  const theme = useTheme()
   const tab = tabAt(path)
 
   const onClick = (key: Tab) => (e: React.MouseEvent) => {
@@ -84,9 +94,19 @@ const App = () => {
             {tabs[key].label}
           </a>
         ))}
-        <button className="theme" onClick={nextTheme}>
-          {themeLabels[theme]}
-        </button>
+        <div className="themes">
+          <button className="theme" onClick={theme.toggle} title="Switch between light and dark">
+            {theme.effective === 'dark' ? 'Dark' : 'Light'}
+          </button>
+          <button
+            className={`theme ${theme.theme === 'system' ? 'active' : ''}`}
+            onClick={theme.useSystem}
+            disabled={theme.theme === 'system'}
+            title="Follow the system setting"
+          >
+            System
+          </button>
+        </div>
       </nav>
       <section hidden={tab !== 'production'}>
         <Production />
