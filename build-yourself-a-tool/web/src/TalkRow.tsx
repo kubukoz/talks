@@ -16,13 +16,14 @@ export const TalkRow = ({
 }) => (
   <div className="talk">
     <span className="index">{position}</span>
-    <a href={talk.url} target="_blank" rel="noreferrer">
-      <img src={talk.thumbnailUrl} alt="" />
-    </a>
+    <img src={talk.thumbnailUrl} alt="" />
     <div>
-      <a className="title" href={talk.url} target="_blank" rel="noreferrer">
-        {talk.title}
-      </a>
+      <div className="title-row">
+        <span className="title">{talk.title}</span>
+        <a className="play" href={talk.url} target="_blank" rel="noreferrer" title="Watch on YouTube" aria-label="Watch on YouTube">
+          ▶
+        </a>
+      </div>
       <div className="meta">
         <span className={hit(highlight !== undefined && 'speakerCountry' in highlight)}>
           {talk.speakers.map((speaker) => speaker.name).join(', ')}

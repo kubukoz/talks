@@ -24,6 +24,8 @@
   --json-string: #0a6b5e;
   --json-number: #8250df;
   --json-literal: #cf222e;
+  --warn: #d97706;
+  --warn-bg: #fde3bd;
   font-family: system-ui, sans-serif;
 }
 
@@ -53,6 +55,8 @@
     --json-string: #7ee0c8;
     --json-number: #d2a8ff;
     --json-literal: #ff7b72;
+    --warn: #f59e0b;
+    --warn-bg: #3d2b0e;
   }
 }
 
@@ -81,6 +85,8 @@
   --json-string: #7ee0c8;
   --json-number: #d2a8ff;
   --json-literal: #ff7b72;
+  --warn: #f59e0b;
+  --warn-bg: #3d2b0e;
 }
 
 :root[data-theme='light'] {
@@ -146,14 +152,36 @@ h2 {
   display: block;
 }
 
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .title {
-  color: inherit;
   font-weight: 600;
+}
+
+.play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 1;
+  padding-left: 2px;
+  box-sizing: border-box;
+  color: var(--muted);
+  background: var(--chip);
   text-decoration: none;
 }
 
-.title:hover {
-  text-decoration: underline;
+.play:hover {
+  color: #fff;
+  background: var(--accent);
 }
 
 .meta {
@@ -799,10 +827,21 @@ main:has(.compare.comparing) {
   font-family: ui-monospace, monospace;
 }
 
+/* Red when the generated talks differ, orange when only the trace behind them does. */
+.compare.results-differ {
+  --mismatch: var(--accent);
+  --mismatch-bg: var(--rejected-bg);
+}
+
+.compare.trace-differs {
+  --mismatch: var(--warn);
+  --mismatch-bg: var(--warn-bg);
+}
+
 .mismatch-summary {
   background: var(--card);
   box-shadow: var(--card-edge);
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--mismatch);
   border-radius: 10px;
   padding: 10px 14px;
   margin-bottom: 16px;
@@ -884,14 +923,27 @@ main:has(.compare.comparing) {
   font-weight: 500;
 }
 
-.step.mismatch .card {
-  outline: 2px solid var(--accent);
+/* Orange where only the trace differs, red where the picked talk itself differs. */
+.step.trace-mismatch,
+.step.result-mismatch {
+  --step-mismatch: var(--warn);
+  --step-mismatch-bg: var(--warn-bg);
+}
+
+.step.result-mismatch {
+  --step-mismatch: var(--accent);
+  --step-mismatch-bg: var(--rejected-bg);
+}
+
+.step.trace-mismatch .card,
+.step.result-mismatch .card {
+  outline: 2px solid var(--step-mismatch);
   outline-offset: 2px;
   border-radius: 10px;
 }
 
 .trace tr.mismatch td {
-  background: var(--rejected-bg);
+  background: var(--step-mismatch-bg);
 }
 
 .diff {

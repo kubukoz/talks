@@ -318,7 +318,21 @@ type MismatchLocation = { position: number; ruleIndex: number | undefined }
 
 type Diff = { what: string; a: string; b: string; json: boolean }
 
-type Mismatch = MismatchLocation & { ruleA: Rule | undefined; ruleB: Rule | undefined; diffs: Diff[] }
+type Mismatch = MismatchLocation & {
+  ruleA: Rule | undefined
+  ruleB: Rule | undefined
+  diffs: Diff[]
+  // The first position where the generated talks differ, if they do at all (otherwise only the trace differs).
+  resultPosition: number | undefined
+}
+
+const firstResultMismatch = (a: Entry[], b: Entry[]): number | undefined => {
+  for (let k = 0; k < Math.max(a.length, b.length); k++) {
+    const [sa, sb] = [a[k]?.step, b[k]?.step]
+    if (!sa || !sb || (sa.talk?.id ?? null) !== (sb.talk?.id ?? null)) return (sa ?? sb)!.position
+  }
+  return undefined
+}
 
 const titles = (talks: Talk[]) => talks.map((talk) => talk.title).join('\n')
 
@@ -343,6 +357,11 @@ const absent = (step: GenerationStep | undefined) => (step ? 'evaluated' : 'not 
 
 // The first point where two traces diverge: the earliest step, and within it the earliest rule evaluation, that differs.
 const firstMismatch = (a: Entry[], b: Entry[]): Mismatch | undefined => {
+  const location = firstTraceMismatch(a, b)
+  return location && { ...location, resultPosition: firstResultMismatch(a, b) }
+}
+
+const firstTraceMismatch = (a: Entry[], b: Entry[]): Omit<Mismatch, 'resultPosition'> | undefined => {
   for (let k = 0; k < Math.max(a.length, b.length); k++) {
     const [sa, sb] = [a[k]?.step, b[k]?.step]
     if (!sa || !sb) {
@@ -354,6 +373,8 @@ const firstMismatch = (a: Entry[], b: Entry[]): Mismatch | undefined => {
       const [ra, rb] = [ea[i], eb[i]]
       const location = { position: sa.position, ruleIndex: i, ruleA: ra?.rule, ruleB: rb?.rule }
       if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule', json: false }] }
+      // Rules of different types (e.g. after reordering) have nothing meaningful to diff field by field.
+      if (ruleKind(ra.rule) !== ruleKind(rb.rule)) return { ...location, diffs: [] }
       const diffs = diffsOf(ra, rb, evaluationFields)
       if (diffs.length > 0) return { ...location, diffs }
     }
@@ -388,16 +409,17 @@ const MismatchView = ({
         <div className="row">No differences in the trace.</div>
       </div>
     )
-  const { position, ruleIndex, ruleA, ruleB, diffs } = mismatch
+  const { position, ruleIndex, ruleA, ruleB, diffs, resultPosition } = mismatch
   const sameRule = ruleA && ruleB && canonical(ruleA) === canonical(ruleB)
   return (
     <details className="mismatch-summary" open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
       <summary className="row">
         <strong>
-          First mismatch: position {position}
+          {resultPosition === undefined ? 'Same results' : `Results differ from position ${resultPosition}`} · first
+          trace mismatch: position {position}
           {ruleIndex !== undefined ? `, rule ${ruleIndex + 1}` : ', after all rules'}
         </strong>
-        <span className="hint">{diffs.map((diff) => diff.what).join(', ')}</span>
+        <span className="hint">{diffs.length === 0 ? 'different rule types' : diffs.map((diff) => diff.what).join(', ')}</span>
         <span className="spacer" />
         <button
           className="secondary"
@@ -417,23 +439,25 @@ const MismatchView = ({
             {labels[0]}: {ruleA ? describeRule(ruleA) : 'none'} · {labels[1]}: {ruleB ? describeRule(ruleB) : 'none'}
           </p>
         ))}
-      <table>
-        <thead>
-          <tr>
-            <th />
-            <th>{labels[0]}</th>
-            <th>{labels[1]}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {diffs.map((diff) => (
-            <tr key={diff.what}>
-              <th>{diff.what}</th>
-              <DiffCells a={diff.a} b={diff.b} json={diff.json} />
+      {diffs.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th />
+              <th>{labels[0]}</th>
+              <th>{labels[1]}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {diffs.map((diff) => (
+              <tr key={diff.what}>
+                <th>{diff.what}</th>
+                <DiffCells a={diff.a} b={diff.b} json={diff.json} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </details>
   )
 }
@@ -444,14 +468,17 @@ const StepView = ({
   onHover,
   onSeed,
   mismatch,
+  resultMismatch,
   focusRequest,
 }: {
   entry: Entry
   hoveredRule: Rule | undefined
   onHover: (rule: Rule | undefined) => void
   onSeed: (seed: number) => void
-  // Set when this step holds the first mismatch between compared panes.
+  // Set when this step holds the first trace mismatch between compared panes.
   mismatch: MismatchLocation | undefined
+  // Whether this step is the first one whose picked talk differs between compared panes.
+  resultMismatch: boolean
   focusRequest: FocusRequest | undefined
 }) => {
   const highlight = highlightFor(step, hoveredRule)
@@ -475,7 +502,10 @@ const StepView = ({
   }
 
   return (
-    <li ref={ref} className={`step ${highlight.className} ${mismatch ? 'mismatch' : ''}`}>
+    <li
+      ref={ref}
+      className={`step ${highlight.className} ${mismatch ? 'trace-mismatch' : ''} ${resultMismatch ? 'result-mismatch' : ''}`}
+    >
       <div className="card" onClick={onCardClick}>
         {step.talk ? (
           <TalkRow talk={step.talk} position={step.position} highlight={highlight.predicate} />
@@ -649,7 +679,7 @@ const PaneView = ({
   focusRequest,
 }: {
   base: TalkId[]
-  mismatch: MismatchLocation | undefined
+  mismatch: Mismatch | undefined
   focusRequest: FocusRequest | undefined
   pane: Pane
   label: string | undefined
@@ -731,6 +761,7 @@ const PaneView = ({
               onHover={onHover}
               onSeed={onSeed}
               mismatch={mismatch && mismatch.position === entry.step.position ? mismatch : undefined}
+              resultMismatch={mismatch?.resultPosition === entry.step.position}
               focusRequest={focusRequest}
             />
           ))}
@@ -897,7 +928,9 @@ export const Preview = ({ active }: { active: boolean }) => {
   }
 
   return (
-    <div className={`compare ${comparing ? 'comparing' : ''}`}>
+    <div
+      className={`compare ${comparing ? 'comparing' : ''} ${mismatch ? (mismatch.resultPosition !== undefined ? 'results-differ' : 'trace-differs') : ''}`}
+    >
       <div className="shared">
         <section>
           <h2>Seeds</h2>
