@@ -42,51 +42,61 @@ object RuleEngine {
         val position = history.size + 1
         val neverSkippable = experiments.contains(Experiment.NEVER_SKIPPABLE)
 
-        rules
-          .foldLeftM((candidates, List.empty[RuleEvaluation])) {
-            case ((remaining, evaluations), rule) =>
-              IO(applyRule(rule, remaining, history, position).run).timed.map {
-                case (elapsed, (diagnostics, split)) =>
-                  val (matched, rejected) = split.getOrElse((remaining, Nil))
-                  val skippable = rule.skippable && !neverSkippable
-                  val skipOverridden =
-                    rule.skippable && neverSkippable && split.exists(_._1.isEmpty)
+        def evaluateRule(rule: Rule, remaining: List[Talk]): IO[(List[Talk], RuleEvaluation)] =
+          IO(applyRule(rule, remaining, history, position).run).timed.map {
+            case (elapsed, (diagnostics, split)) =>
+              val (matched, rejected) = split.getOrElse((remaining, Nil))
+              val skippable = rule.skippable && !neverSkippable
+              val skipOverridden = rule.skippable && neverSkippable && split.exists(_._1.isEmpty)
 
-                  val outcome =
-                    split match {
-                      case None                        => RuleOutcome.INACTIVE
-                      case Some((Nil, _)) if skippable => RuleOutcome.SKIPPED
-                      case Some(_)                     => RuleOutcome.APPLIED
-                    }
+              val outcome =
+                split match {
+                  case None                        => RuleOutcome.INACTIVE
+                  case Some((Nil, _)) if skippable => RuleOutcome.SKIPPED
+                  case Some(_)                     => RuleOutcome.APPLIED
+                }
 
-                  val logs =
-                    diagnostics.logs.toList ++ Option.when(skipOverridden)(
-                      "Would have been skipped, but the never-skippable experiment is on"
-                    )
+              val logs =
+                diagnostics.logs.toList ++ Option.when(skipOverridden)(
+                  "Would have been skipped, but the never-skippable experiment is on"
+                )
 
-                  val evaluation = RuleEvaluation(
-                    rule = rule,
-                    outcome = outcome,
-                    matchedBefore = remaining.size,
-                    matchedAfter = matched.size,
-                    rejected = rejected,
-                    durationNanos = elapsed.toNanos,
-                    logs = logs,
-                    context = diagnostics.context,
-                  )
+              val evaluation = RuleEvaluation(
+                rule = rule,
+                outcome = outcome,
+                matchedBefore = remaining.size,
+                matchedAfter = matched.size,
+                rejected = rejected,
+                durationNanos = elapsed.toNanos,
+                logs = logs,
+                context = diagnostics.context,
+              )
 
-                  val next =
-                    if (outcome == RuleOutcome.SKIPPED)
-                      remaining
-                    else
-                      matched
+              val next =
+                if (outcome == RuleOutcome.SKIPPED)
+                  remaining
+                else
+                  matched
 
-                  (next, evaluation :: evaluations)
-              }
+              (next, evaluation)
           }
-          .map { case (matching, evaluations) =>
-            Evaluation(matching = matching, rules = evaluations.reverse)
-          }
+
+        // Once no candidates are left, later rules can't change the outcome, so evaluation stops there.
+        (rules, candidates, List.empty[RuleEvaluation]).tailRecM {
+          case (Nil, remaining, evaluations) =>
+            IO.pure(Evaluation(matching = remaining, rules = evaluations.reverse).asRight)
+
+          case (rule :: rest, remaining, evaluations) =>
+            evaluateRule(rule, remaining).map {
+              case (Nil, evaluation) if rest.nonEmpty =>
+                val stopped = evaluation.copy(logs =
+                  evaluation.logs :+ s"No candidates left, so the remaining ${rest.size} rule(s) are not evaluated"
+                )
+                Evaluation(matching = Nil, rules = (stopped :: evaluations).reverse).asRight
+
+              case (next, evaluation) => (rest, next, evaluation :: evaluations).asLeft
+            }
+        }
       }
 
       def satisfiesPredicate(rule: Rule, talk: Talk): Option[Boolean] = predicateOf(rule).map(
