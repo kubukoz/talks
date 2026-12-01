@@ -226,13 +226,17 @@ const EvaluationRow = ({
   evaluation,
   onHover,
   hovered,
+  mismatch,
 }: {
   evaluation: RuleEvaluation
   onHover: (rule: Rule | undefined) => void
   hovered: boolean
+  mismatch: boolean
 }) => (
   <>
-  <tr className={hovered ? 'hovered' : ''} onMouseEnter={() => onHover(evaluation.rule)} onMouseLeave={() => onHover(undefined)}>
+  <tr
+    className={`${hovered ? 'hovered' : ''} ${mismatch ? 'mismatch' : ''}`}
+    onMouseEnter={() => onHover(evaluation.rule)} onMouseLeave={() => onHover(undefined)}>
     <td>{describeRule(evaluation.rule)}</td>
     <td>
       <span className={`outcome ${evaluation.outcome.toLowerCase()}`}>{evaluation.outcome.toLowerCase()}</span>
@@ -309,19 +313,165 @@ const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
   }
 }
 
+type MismatchLocation = { position: number; ruleIndex: number | undefined }
+
+type Diff = { what: string; a: string; b: string }
+
+type Mismatch = MismatchLocation & { ruleA: Rule | undefined; ruleB: Rule | undefined; diffs: Diff[] }
+
+const titles = (talks: Talk[]) => talks.map((talk) => talk.title).join('\n')
+
+// Deterministic parts of a rule evaluation, in the order the engine produces them. Timings are left out.
+const evaluationFields: [string, (evaluation: RuleEvaluation) => string][] = [
+  ['candidates before', (e) => String(e.matchedBefore)],
+  ['context', (e) => JSON.stringify(JSON.parse(canonical(e.context)), null, 2)],
+  ['logs', (e) => e.logs.join('\n')],
+  ['outcome', (e) => e.outcome.toLowerCase()],
+  ['rejected', (e) => titles(e.rejected)],
+  ['candidates after', (e) => String(e.matchedAfter)],
+  ['satisfies predicate', (e) => String(e.satisfiesPredicate ?? '-')],
+]
+
+const diffsOf = <A,>(a: A, b: A, fields: [string, (value: A) => string][]): Diff[] =>
+  fields.flatMap(([what, show]) => {
+    const [va, vb] = [show(a), show(b)]
+    return va === vb ? [] : [{ what, a: va, b: vb }]
+  })
+
+const absent = (step: GenerationStep | undefined) => (step ? 'evaluated' : 'not evaluated (sequence ended)')
+
+// The first point where two traces diverge: the earliest step, and within it the earliest rule evaluation, that differs.
+const firstMismatch = (a: Entry[], b: Entry[]): Mismatch | undefined => {
+  for (let k = 0; k < Math.max(a.length, b.length); k++) {
+    const [sa, sb] = [a[k]?.step, b[k]?.step]
+    if (!sa || !sb) {
+      const position = (sa ?? sb)!.position
+      return { position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs: [{ what: 'step', a: absent(sa), b: absent(sb) }] }
+    }
+    const [ea, eb] = [sa.evaluation.rules, sb.evaluation.rules]
+    for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
+      const [ra, rb] = [ea[i], eb[i]]
+      const location = { position: sa.position, ruleIndex: i, ruleA: ra?.rule, ruleB: rb?.rule }
+      if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule' }] }
+      const diffs = diffsOf(ra, rb, evaluationFields)
+      if (diffs.length > 0) return { ...location, diffs }
+    }
+    const diffs = diffsOf(sa, sb, [
+      ['final candidates', (s) => titles(s.evaluation.matching)],
+      ['picked talk', (s) => s.talk?.title ?? 'none'],
+    ])
+    if (diffs.length > 0) return { position: sa.position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs }
+  }
+  return undefined
+}
+
+type FocusRequest = { position: number }
+
+// A single line in both states, so editing rules never shifts the layout. Details only open on request.
+const MismatchView = ({
+  mismatch,
+  labels,
+  open,
+  onToggle,
+  onFocus,
+}: {
+  mismatch: Mismatch | undefined
+  labels: [string, string]
+  open: boolean
+  onToggle: (open: boolean) => void
+  onFocus: (position: number) => void
+}) => {
+  if (!mismatch)
+    return (
+      <div className="mismatch-summary same">
+        <div className="row">No differences in the trace.</div>
+      </div>
+    )
+  const { position, ruleIndex, ruleA, ruleB, diffs } = mismatch
+  const sameRule = ruleA && ruleB && canonical(ruleA) === canonical(ruleB)
+  return (
+    <details className="mismatch-summary" open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
+      <summary className="row">
+        <strong>
+          First mismatch: position {position}
+          {ruleIndex !== undefined ? `, rule ${ruleIndex + 1}` : ', after all rules'}
+        </strong>
+        <span className="hint">{diffs.map((diff) => diff.what).join(', ')}</span>
+        <span className="spacer" />
+        <button
+          className="secondary"
+          onClick={(e) => {
+            e.preventDefault()
+            onFocus(position)
+          }}
+        >
+          Focus
+        </button>
+      </summary>
+      {ruleIndex !== undefined &&
+        (sameRule ? (
+          <p className="hint">{describeRule(ruleA)}</p>
+        ) : (
+          <p className="hint">
+            {labels[0]}: {ruleA ? describeRule(ruleA) : 'none'} · {labels[1]}: {ruleB ? describeRule(ruleB) : 'none'}
+          </p>
+        ))}
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th>{labels[0]}</th>
+            <th>{labels[1]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {diffs.map((diff) => (
+            <tr key={diff.what}>
+              <th>{diff.what}</th>
+              <td>
+                <pre>{diff.a || '(empty)'}</pre>
+              </td>
+              <td>
+                <pre>{diff.b || '(empty)'}</pre>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  )
+}
+
 const StepView = ({
   entry: { step, seed },
   hoveredRule,
   onHover,
   onSeed,
+  mismatch,
+  focusRequest,
 }: {
   entry: Entry
   hoveredRule: Rule | undefined
   onHover: (rule: Rule | undefined) => void
   onSeed: (seed: number) => void
+  // Set when this step holds the first mismatch between compared panes.
+  mismatch: MismatchLocation | undefined
+  focusRequest: FocusRequest | undefined
 }) => {
   const highlight = highlightFor(step, hoveredRule)
   const [open, setOpen] = useState(false)
+  const mismatchRule = mismatch?.ruleIndex
+  const ref = useRef<HTMLLIElement>(null)
+  // Only react to focus requests made while this step is mounted, never to one that predates it.
+  const handledFocus = useRef(focusRequest)
+
+  useEffect(() => {
+    if (focusRequest === handledFocus.current) return
+    handledFocus.current = focusRequest
+    if (focusRequest?.position !== step.position) return
+    setOpen(true)
+    requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+  }, [focusRequest, step.position])
 
   const onCardClick = (e: React.MouseEvent) => {
     if (e.target instanceof Element && e.target.closest('a')) return
@@ -329,7 +479,7 @@ const StepView = ({
   }
 
   return (
-    <li className={`step ${highlight.className}`}>
+    <li ref={ref} className={`step ${highlight.className} ${mismatch ? 'mismatch' : ''}`}>
       <div className="card" onClick={onCardClick}>
         {step.talk ? (
           <TalkRow talk={step.talk} position={step.position} highlight={highlight.predicate} />
@@ -372,6 +522,7 @@ const StepView = ({
                 evaluation={evaluation}
                 onHover={onHover}
                 hovered={isHovered(evaluation.rule, hoveredRule)}
+                mismatch={mismatchRule === i}
               />
             ))}
           </tbody>
@@ -498,8 +649,12 @@ const PaneView = ({
   onRemove,
   onSeed,
   base,
+  mismatch,
+  focusRequest,
 }: {
   base: TalkId[]
+  mismatch: MismatchLocation | undefined
+  focusRequest: FocusRequest | undefined
   pane: Pane
   label: string | undefined
   defaultRules: Rule[] | undefined
@@ -573,7 +728,15 @@ const PaneView = ({
         )}
         <ol className="talks">
           {entries.map((entry, i) => (
-            <StepView key={i} entry={entry} hoveredRule={hoveredRule} onHover={onHover} onSeed={onSeed} />
+            <StepView
+              key={i}
+              entry={entry}
+              hoveredRule={hoveredRule}
+              onHover={onHover}
+              onSeed={onSeed}
+              mismatch={mismatch && mismatch.position === entry.step.position ? mismatch : undefined}
+              focusRequest={focusRequest}
+            />
           ))}
         </ol>
         {isExhausted(pane) && <p className="meta">No talk matched, so the sequence ends here.</p>}
@@ -602,6 +765,8 @@ export const Preview = ({ active }: { active: boolean }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
   const [hoveredRule, setHoveredRule] = useState<Rule>()
+  const [mismatchOpen, setMismatchOpen] = useState(false)
+  const [focusRequest, setFocusRequest] = useState<FocusRequest>()
 
   useEffect(() => {
     let active = true
@@ -655,6 +820,8 @@ export const Preview = ({ active }: { active: boolean }) => {
   const generated = panes.some((pane) => pane.entries.length > 0)
   const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
   const comparing = panes.length > 1
+  const comparable = comparing && panes.every((pane) => pane.entries.length > 0)
+  const mismatch = comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined
 
   // Latest regeneration request per pane, so results of stale requests (e.g. while typing) are dropped.
   const regenerations = useRef<number[]>([])
@@ -790,12 +957,23 @@ export const Preview = ({ active }: { active: boolean }) => {
         )}
       </div>
       {error && <p className="error">{error}</p>}
+      {comparable && (
+        <MismatchView
+          mismatch={mismatch}
+          labels={[paneLabel(0), paneLabel(1)]}
+          open={mismatchOpen}
+          onToggle={setMismatchOpen}
+          onFocus={(position) => setFocusRequest({ position })}
+        />
+      )}
       <div className="panes">
         {panes.map((pane, i) => (
           <PaneView
             key={i}
             pane={pane}
             base={base}
+            mismatch={mismatch}
+            focusRequest={focusRequest}
             label={comparing ? paneLabel(i) : undefined}
             defaultRules={defaultRules}
             byId={byId}

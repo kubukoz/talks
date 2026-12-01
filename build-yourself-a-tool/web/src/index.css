@@ -458,35 +458,16 @@ input.invalid {
   color: var(--skipped-fg);
 }
 
-@media (max-width: 1400px) {
-  .compare.comparing .preview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .compare.comparing .panel {
-    position: static;
-  }
-}
-
 @media (max-width: 860px) {
   .shared {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .compare.comparing .panes {
+  .compare:not(.comparing) .preview {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .compare.comparing .panes > .preview + .preview {
-    border-left: none;
-    padding-left: 0;
-  }
-
-  .preview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .panel {
+  .compare:not(.comparing) .panel {
     position: static;
   }
 }
@@ -498,6 +479,14 @@ input.invalid {
 
   .index {
     display: none;
+  }
+
+  .compare.comparing .talk {
+    grid-template-columns: 24px 160px 1fr;
+  }
+
+  .compare.comparing .index {
+    display: revert;
   }
 }
 
@@ -541,6 +530,17 @@ button.link:hover {
 }
 
 main:has(.compare.comparing) {
+  max-width: 2000px;
+  /* Grow with the panes instead of letting them overflow, so the right padding stays. */
+  min-width: min-content;
+}
+
+/* Grow with the panes when they overflow, so the top section spans their full width. */
+.compare.comparing {
+  min-width: min-content;
+}
+
+.compare.comparing .shared {
   max-width: none;
 }
 
@@ -563,7 +563,8 @@ main:has(.compare.comparing) {
 }
 
 .compare.comparing .panes {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Below this width the page scrolls sideways instead of squeezing or stacking the panes. */
+  grid-template-columns: repeat(2, minmax(900px, 1fr));
 }
 
 .compare.comparing .panes > .preview + .preview {
@@ -772,4 +773,108 @@ main:has(.compare.comparing) {
 .trace tr.logs dd {
   margin: 0;
   font-family: ui-monospace, monospace;
+}
+
+.mismatch-summary {
+  background: var(--card);
+  box-shadow: var(--card-edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.mismatch-summary.same {
+  background: var(--applied-bg);
+  border-left-color: var(--applied-fg);
+  color: var(--applied-fg);
+  font-weight: 500;
+}
+
+.mismatch-summary .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.mismatch-summary summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.mismatch-summary summary::-webkit-details-marker {
+  display: none;
+}
+
+.mismatch-summary summary::before {
+  content: '▸';
+  color: var(--muted);
+  width: 10px;
+}
+
+.mismatch-summary[open] summary::before {
+  content: '▾';
+}
+
+.mismatch-summary summary .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 0;
+  width: 0;
+}
+
+.mismatch-summary summary button {
+  padding: 4px 10px;
+}
+
+.mismatch-summary > .hint {
+  margin: 4px 0 8px;
+}
+
+.mismatch-summary table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.mismatch-summary th,
+.mismatch-summary td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 8px;
+  border-top: 1px solid var(--chip);
+}
+
+.mismatch-summary thead th {
+  border-top: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.mismatch-summary tbody th {
+  width: 160px;
+  font-weight: 500;
+}
+
+.mismatch-summary pre {
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.step.mismatch .card {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.trace tr.mismatch td {
+  background: var(--rejected-bg);
 }
