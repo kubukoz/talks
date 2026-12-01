@@ -4,9 +4,11 @@ import { previewApi } from './api'
 import { CraftHistory } from './CraftHistory'
 import { DiffCells } from './Diff'
 import {
+  ExperimentSchema,
   RuleSchema,
   UnexpectedResponseError,
   type CountryCode,
+  type Experiment,
   type GenerationStep,
   type Rule,
   type RuleEvaluation,
@@ -488,8 +490,6 @@ const MismatchView = ({
           trace mismatch: position {position}
           {ruleIndex !== undefined ? `, rule ${ruleIndex + 1}` : ', after all rules'}
         </strong>
-        <span className="hint">{diffs.length === 0 ? 'different rule types' : diffs.map((diff) => diff.what).join(', ')}</span>
-        <span className="spacer" />
         <button
           className="secondary"
           onClick={(e) => {
@@ -499,6 +499,7 @@ const MismatchView = ({
         >
           Focus
         </button>
+        <span className="hint">{diffs.length === 0 ? 'different rule types' : diffs.map((diff) => diff.what).join(', ')}</span>
       </summary>
       {ruleIndex !== undefined &&
         (sameRule ? (
@@ -635,7 +636,13 @@ const parseSeeds = (text: string): number[] | undefined => {
   return seeds.every(Number.isSafeInteger) ? seeds : undefined
 }
 
-const CallSchema = z.object({ rules: z.array(RuleSchema), seed: z.number().int(), count: z.number().int() })
+const CallSchema = z.object({
+  rules: z.array(RuleSchema),
+  // Older frozen links have no experiments.
+  experiments: z.array(ExperimentSchema).default([]),
+  seed: z.number().int(),
+  count: z.number().int(),
+})
 
 type Call = z.infer<typeof CallSchema>
 
@@ -663,11 +670,30 @@ const enabledRules = (entries: RuleEntry[]) => entries.filter((entry) => entry.e
 
 type Pane = {
   rules: RuleEntry[] | undefined
+  experiments: Experiment[]
   calls: Call[]
   entries: Entry[]
 }
 
-const emptyPane = (rules: RuleEntry[] | undefined): Pane => ({ rules, calls: [], entries: [] })
+const emptyPane = (rules: RuleEntry[] | undefined, experiments: Experiment[]): Pane => ({
+  rules,
+  experiments,
+  calls: [],
+  entries: [],
+})
+
+const allExperiments = ExperimentSchema.options
+
+const experimentDescriptions: Record<Experiment, string> = {
+  'never-skippable': 'Rules ignore their skippable flag',
+}
+
+// The same calls (history, seeds, counts), made with the given config. Results always reflect the config
+// shown next to them, so every replay goes through this.
+const withConfig = (sequence: Sequence, rules: RuleEntry[], experiments: Experiment[]): Sequence => ({
+  history: sequence.history,
+  calls: sequence.calls.map((call) => ({ ...call, rules: enabledRules(rules), experiments })),
+})
 
 const maxPanes = 2
 
@@ -675,17 +701,22 @@ const paramPrefix = (index: number) => (index === 0 ? '' : 'compare-')
 
 const paneLabel = (index: number) => String.fromCharCode('A'.charCodeAt(0) + index)
 
-type UrlPane = { rules: RuleEntry[] | undefined; sequence: Sequence | undefined }
+type UrlPane = { rules: RuleEntry[] | undefined; experiments: Experiment[]; sequence: Sequence | undefined }
 
 const readUrl = () => {
   const params = new URLSearchParams(window.location.search)
   const readPane = (index: number): UrlPane => {
     const prefix = paramPrefix(index)
-    const rules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
+    const parsedRules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
     const disabled = parseParam(params, `${prefix}disabled`, z.array(z.number().int())) ?? []
+    const rules = parsedRules && toEntries(parsedRules, disabled)
+    const experiments = parseParam(params, `${prefix}experiments`, z.array(ExperimentSchema)) ?? []
+    const sequence = parseParam(params, `${prefix}sequence`, SequenceSchema)
     return {
-      rules: rules && toEntries(rules, disabled),
-      sequence: parseParam(params, `${prefix}sequence`, SequenceSchema),
+      rules,
+      experiments,
+      // Older links could freeze calls made with a different config than the one shown; replay with the shown one.
+      sequence: sequence && rules ? withConfig(sequence, rules, experiments) : sequence,
     }
   }
   const panes = [readPane(0)]
@@ -705,6 +736,7 @@ const writeUrl = (panes: Pane[], seeds: string, history: TalkId[], frozen: Seque
     params.set(`${prefix}rules`, JSON.stringify(entries.map((entry) => entry.rule)))
     const disabled = entries.flatMap((entry, j) => (entry.enabled ? [] : [j]))
     if (disabled.length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
+    if (pane.experiments.length > 0) params.set(`${prefix}experiments`, JSON.stringify(pane.experiments))
     const sequence = frozen?.[i]
     if (sequence) params.set(`${prefix}sequence`, JSON.stringify(sequence))
   })
@@ -717,7 +749,13 @@ const writeUrl = (panes: Pane[], seeds: string, history: TalkId[], frozen: Seque
 const historyOf = (entries: Entry[]) => entries.flatMap(({ step }) => (step.talk ? [step.talk.id] : []))
 
 const execute = async (call: Call, base: TalkId[], entries: Entry[]): Promise<Entry[]> => {
-  const { trace } = await previewApi.preview({ ...call, history: [...base, ...historyOf(entries)] })
+  const { trace } = await previewApi.preview({
+    rules: call.rules,
+    seed: call.seed,
+    count: call.count,
+    history: [...base, ...historyOf(entries)],
+    experiments: call.experiments.length > 0 ? call.experiments : undefined,
+  })
   return [...entries, ...trace.map((step) => ({ step, seed: call.seed }))]
 }
 
@@ -747,8 +785,11 @@ const PaneView = ({
   mismatch,
   focusRequest,
   ruleDiffs,
+  otherExperiments,
 }: {
   ruleDiffs: RuleDiff[] | undefined
+  // The other compared config's experiments, to highlight differences.
+  otherExperiments: Experiment[] | undefined
   base: TalkId[]
   mismatch: Mismatch | undefined
   focusRequest: FocusRequest | undefined
@@ -814,6 +855,33 @@ const PaneView = ({
             Reset to defaults
           </button>
         </div>
+        <h2>Experiments</h2>
+        <ul className="experiments">
+          {allExperiments.map((experiment) => {
+            const on = pane.experiments.includes(experiment)
+            const differs = otherExperiments !== undefined && otherExperiments.includes(experiment) !== on
+            return (
+              <li key={experiment}>
+                <label className={`check ${differs ? 'differs' : ''}`} title={experimentDescriptions[experiment]}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={(e) =>
+                      onChange({
+                        ...pane,
+                        experiments: e.target.checked
+                          ? allExperiments.filter((x) => x === experiment || pane.experiments.includes(x))
+                          : pane.experiments.filter((x) => x !== experiment),
+                      })
+                    }
+                  />
+                  <code>{experiment}</code>
+                  <span className="hint">{experimentDescriptions[experiment]}</span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
       </aside>
       <div className="results">
         {base.length > 0 && entries.length > 0 && (
@@ -849,7 +917,7 @@ export const Preview = ({ active }: { active: boolean }) => {
   const [defaultRules, setDefaultRules] = useState<Rule[]>()
   const [talks, setTalks] = useState<Talk[]>()
   const [panes, setPanes] = useState<Pane[]>(() =>
-    initial.panes.map(({ rules }) => emptyPane(rules)),
+    initial.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
   )
   const [history, setHistory] = useState<TalkId[]>(initial.history)
   // The history the current results were generated from. Shared by all panes.
@@ -931,12 +999,12 @@ export const Preview = ({ active }: { active: boolean }) => {
     regenerations.current = []
   }
 
-  // While frozen, replay the pane's frozen sequence (same history, seeds and counts) with its new rules.
+  // Replay the pane's calls (same history, seeds and counts) with its new config, so its results never go stale.
+  // While frozen, the frozen sequence is updated too.
   const regenerate = (index: number, pane: Pane) => {
-    const sequence = frozen?.[index]
+    const sequence = frozen?.[index] ?? (pane.calls.length > 0 ? { history: base, calls: pane.calls } : undefined)
     if (!sequence) return
-    const rules = enabledRules(pane.rules ?? [])
-    const next = { history: sequence.history, calls: sequence.calls.map((call) => ({ ...call, rules })) }
+    const next = withConfig(sequence, pane.rules ?? [], pane.experiments)
     const token = ++regenerationCounter.current
     regenerations.current[index] = token
     setError(undefined)
@@ -963,7 +1031,7 @@ export const Preview = ({ active }: { active: boolean }) => {
         panes.map(async (pane) => {
           const start = fresh ? { ...pane, calls: [], entries: [] } : pane
           if (!fresh && (start.entries.length === 0 || isExhausted(start))) return undefined
-          const call = { rules: enabledRules(start.rules ?? []), seed, count }
+          const call = { rules: enabledRules(start.rules ?? []), experiments: start.experiments, seed, count }
           const entries = await execute(call, nextBase, start.entries)
           return { calls: [...start.calls, call], entries }
         }),
@@ -986,7 +1054,8 @@ export const Preview = ({ active }: { active: boolean }) => {
 
   const updatePane = (index: number, pane: Pane) => {
     setPanes((current) => current.map((p, i) => (i === index ? pane : p)))
-    if (pane.rules !== panes[index]?.rules) regenerate(index, pane)
+    const current = panes[index]
+    if (pane.rules !== current?.rules || pane.experiments !== current?.experiments) regenerate(index, pane)
   }
 
   const compare = () => {
@@ -1078,6 +1147,7 @@ export const Preview = ({ active }: { active: boolean }) => {
             mismatch={mismatch}
             focusRequest={focusRequest}
             ruleDiffs={ruleDiffs?.[i]}
+            otherExperiments={comparing ? panes[1 - i]?.experiments : undefined}
             label={comparing ? paneLabel(i) : undefined}
             defaultRules={defaultRules}
             byId={byId}

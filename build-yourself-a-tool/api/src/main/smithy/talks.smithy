@@ -15,7 +15,7 @@ service TalkService {
 
 @http(method: "POST", uri: "/api/playlists")
 operation CreatePlaylist {
-    input := {}
+    input := with [Experimental] {}
 
     output := {
         @required
@@ -28,7 +28,7 @@ operation CreatePlaylist {
 
 @http(method: "POST", uri: "/api/playlists/{playlistId}/extend")
 operation ExtendPlaylist {
-    input := {
+    input := with [Experimental] {
         @required
         @httpLabel
         playlistId: PlaylistId

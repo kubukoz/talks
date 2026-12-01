@@ -1022,3 +1022,27 @@ main:has(.compare.comparing) {
   outline: 2px dashed var(--warn);
   outline-offset: -2px;
 }
+
+.experiments {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.experiments .check {
+  color: var(--fg);
+  gap: 6px;
+}
+
+.experiments .check.differs {
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 2px var(--warn);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.experiments .hint {
+  font-size: 12px;
+}

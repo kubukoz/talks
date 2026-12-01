@@ -2,6 +2,7 @@ package talks
 
 import cats.effect.IO
 import cats.syntax.all.*
+import talks.api.Experiment
 import talks.api.GenerationStep
 import talks.api.Rule
 import talks.api.Talk
@@ -14,6 +15,7 @@ trait PlaylistGenerator {
     history: List[Talk],
     count: Int,
     randomizer: Randomizer,
+    experiments: Set[Experiment],
   ): IO[List[GenerationStep]]
 
 }
@@ -33,12 +35,13 @@ object PlaylistGenerator {
         history: List[Talk],
         count: Int,
         randomizer: Randomizer,
+        experiments: Set[Experiment],
       ): IO[List[GenerationStep]] = State(history, steps = Nil, remaining = count).tailRecM { state =>
         if (state.remaining <= 0) {
           IO.pure(state.steps.reverse.asRight[State])
         } else {
           engine
-            .evaluate(config, candidates, state.history)
+            .evaluate(config, candidates, state.history, experiments)
             .flatMap { evaluation =>
               val pick =
                 evaluation.matching match {

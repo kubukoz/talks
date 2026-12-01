@@ -4,6 +4,7 @@ import cats.effect.IO
 import cats.effect.std.UUIDGen
 import cats.syntax.all.*
 import talks.api.CreatePlaylistOutput
+import talks.api.Experiment
 import talks.api.ExtendPlaylistOutput
 import talks.api.PlaylistId
 import talks.api.PlaylistNotFound
@@ -22,7 +23,7 @@ object TalkServiceImpl {
   ): TalkService[IO] =
     new TalkService[IO] {
 
-      def createPlaylist(): IO[CreatePlaylistOutput] =
+      def createPlaylist(experiments: Option[List[Experiment]]): IO[CreatePlaylistOutput] =
         for {
           playlistId <- UUIDGen.randomUUID[IO].map(PlaylistId(_))
           candidates <- talks.getAll
@@ -33,12 +34,14 @@ object TalkServiceImpl {
             history = Nil,
             count = playlistSize,
             randomizer,
+            experiments.orEmpty.toSet,
           )
           picked = steps.flatMap(_.talk)
           _ <- recommendations.create(playlistId, picked.map(_.id))
         } yield CreatePlaylistOutput(playlistId, picked)
 
-      def extendPlaylist(playlistId: PlaylistId): IO[ExtendPlaylistOutput] =
+      def extendPlaylist(playlistId: PlaylistId, experiments: Option[List[Experiment]])
+        : IO[ExtendPlaylistOutput] =
         for {
           historyIds <- recommendations
             .get(playlistId)
@@ -52,6 +55,7 @@ object TalkServiceImpl {
             historyIds.flatMap(byId.get),
             count = 1,
             randomizer,
+            experiments.orEmpty.toSet,
           )
           picked = steps.flatMap(_.talk)
           _ <- picked.traverse_(talk => recommendations.append(playlistId, talk.id))

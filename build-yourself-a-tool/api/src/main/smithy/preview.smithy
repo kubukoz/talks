@@ -37,7 +37,7 @@ operation ListTalks {
 
 @http(method: "POST", uri: "/api/preview")
 operation Preview {
-    input := {
+    input := with [Experimental] {
         @required
         rules: [Rule]
 

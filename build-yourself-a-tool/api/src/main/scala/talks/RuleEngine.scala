@@ -9,6 +9,7 @@ import cats.syntax.all.*
 import hearth.kindlings.catsderivation.extensions.*
 import smithy4s.Document
 import talks.api.Evaluation
+import talks.api.Experiment
 import talks.api.Rule
 import talks.api.RuleEvaluation
 import talks.api.RuleOutcome
@@ -16,7 +17,14 @@ import talks.api.Talk
 import talks.api.TalkPredicate
 
 trait RuleEngine {
-  def evaluate(rules: List[Rule], candidates: List[Talk], history: List[Talk]): IO[Evaluation]
+
+  def evaluate(
+    rules: List[Rule],
+    candidates: List[Talk],
+    history: List[Talk],
+    experiments: Set[Experiment],
+  ): IO[Evaluation]
+
   def satisfiesPredicate(rule: Rule, talk: Talk): Option[Boolean]
 }
 
@@ -25,9 +33,14 @@ object RuleEngine {
   val instance: RuleEngine =
     new RuleEngine {
 
-      def evaluate(rules: List[Rule], candidates: List[Talk], history: List[Talk])
-        : IO[Evaluation] = {
+      def evaluate(
+        rules: List[Rule],
+        candidates: List[Talk],
+        history: List[Talk],
+        experiments: Set[Experiment],
+      ): IO[Evaluation] = {
         val position = history.size + 1
+        val neverSkippable = experiments.contains(Experiment.NEVER_SKIPPABLE)
 
         rules
           .foldLeftM((candidates, List.empty[RuleEvaluation])) {
@@ -35,13 +48,21 @@ object RuleEngine {
               IO(applyRule(rule, remaining, history, position).run).timed.map {
                 case (elapsed, (diagnostics, split)) =>
                   val (matched, rejected) = split.getOrElse((remaining, Nil))
+                  val skippable = rule.skippable && !neverSkippable
+                  val skipOverridden =
+                    rule.skippable && neverSkippable && split.exists(_._1.isEmpty)
 
                   val outcome =
                     split match {
-                      case None                             => RuleOutcome.INACTIVE
-                      case Some((Nil, _)) if rule.skippable => RuleOutcome.SKIPPED
-                      case Some(_)                          => RuleOutcome.APPLIED
+                      case None                        => RuleOutcome.INACTIVE
+                      case Some((Nil, _)) if skippable => RuleOutcome.SKIPPED
+                      case Some(_)                     => RuleOutcome.APPLIED
                     }
+
+                  val logs =
+                    diagnostics.logs.toList ++ Option.when(skipOverridden)(
+                      "Would have been skipped, but the never-skippable experiment is on"
+                    )
 
                   val evaluation = RuleEvaluation(
                     rule = rule,
@@ -50,7 +71,7 @@ object RuleEngine {
                     matchedAfter = matched.size,
                     rejected = rejected,
                     durationNanos = elapsed.toNanos,
-                    logs = diagnostics.logs.toList,
+                    logs = logs,
                     context = diagnostics.context,
                   )
 
