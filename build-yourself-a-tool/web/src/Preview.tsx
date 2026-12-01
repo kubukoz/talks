@@ -636,19 +636,16 @@ const parseSeeds = (text: string): number[] | undefined => {
   return seeds.every(Number.isSafeInteger) ? seeds : undefined
 }
 
-const CallSchema = z.object({
-  rules: z.array(RuleSchema),
-  // Older frozen links have no experiments.
-  experiments: z.array(ExperimentSchema).default([]),
-  seed: z.number().int(),
-  count: z.number().int(),
-})
+type Call = { rules: Rule[]; experiments: Experiment[]; seed: number; count: number }
 
-type Call = z.infer<typeof CallSchema>
-
-const SequenceSchema = z.object({ history: z.array(TalkIdSchema), calls: z.array(CallSchema) })
-
-type Sequence = z.infer<typeof SequenceSchema>
+// The calls made so far are fully described by their seeds: the first one is a Generate, the rest are One more.
+const callsFor = (seeds: number[], pane: Pane): Call[] =>
+  seeds.map((seed, i) => ({
+    rules: enabledRules(pane.rules ?? []),
+    experiments: pane.experiments,
+    seed,
+    count: i === 0 ? initialCount : 1,
+  }))
 
 const parseParam = <A,>(params: URLSearchParams, name: string, schema: z.ZodType<A>): A | undefined => {
   const value = params.get(name)
@@ -671,16 +668,10 @@ const enabledRules = (entries: RuleEntry[]) => entries.filter((entry) => entry.e
 type Pane = {
   rules: RuleEntry[] | undefined
   experiments: Experiment[]
-  calls: Call[]
   entries: Entry[]
 }
 
-const emptyPane = (rules: RuleEntry[] | undefined, experiments: Experiment[]): Pane => ({
-  rules,
-  experiments,
-  calls: [],
-  entries: [],
-})
+const emptyPane = (rules: RuleEntry[] | undefined, experiments: Experiment[]): Pane => ({ rules, experiments, entries: [] })
 
 const allExperiments = ExperimentSchema.options
 
@@ -688,35 +679,23 @@ const experimentDescriptions: Record<Experiment, string> = {
   'never-skippable': 'Rules ignore their skippable flag',
 }
 
-// The same calls (history, seeds, counts), made with the given config. Results always reflect the config
-// shown next to them, so every replay goes through this.
-const withConfig = (sequence: Sequence, rules: RuleEntry[], experiments: Experiment[]): Sequence => ({
-  history: sequence.history,
-  calls: sequence.calls.map((call) => ({ ...call, rules: enabledRules(rules), experiments })),
-})
-
 const maxPanes = 2
 
 const paramPrefix = (index: number) => (index === 0 ? '' : 'compare-')
 
 const paneLabel = (index: number) => String.fromCharCode('A'.charCodeAt(0) + index)
 
-type UrlPane = { rules: RuleEntry[] | undefined; experiments: Experiment[]; sequence: Sequence | undefined }
+type UrlPane = { rules: RuleEntry[] | undefined; experiments: Experiment[] }
 
 const readUrl = () => {
   const params = new URLSearchParams(window.location.search)
   const readPane = (index: number): UrlPane => {
     const prefix = paramPrefix(index)
-    const parsedRules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
+    const rules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
     const disabled = parseParam(params, `${prefix}disabled`, z.array(z.number().int())) ?? []
-    const rules = parsedRules && toEntries(parsedRules, disabled)
-    const experiments = parseParam(params, `${prefix}experiments`, z.array(ExperimentSchema)) ?? []
-    const sequence = parseParam(params, `${prefix}sequence`, SequenceSchema)
     return {
-      rules,
-      experiments,
-      // Older links could freeze calls made with a different config than the one shown; replay with the shown one.
-      sequence: sequence && rules ? withConfig(sequence, rules, experiments) : sequence,
+      rules: rules && toEntries(rules, disabled),
+      experiments: parseParam(params, `${prefix}experiments`, z.array(ExperimentSchema)) ?? [],
     }
   }
   const panes = [readPane(0)]
@@ -728,7 +707,9 @@ const readUrl = () => {
   }
 }
 
-const writeUrl = (panes: Pane[], seeds: string, history: TalkId[], frozen: Sequence[] | undefined) => {
+// The URL holds the user-supplied inputs only. Results are reproduced from them: with seeds filled in, a link
+// regenerates the same talks on load.
+const writeUrl = (panes: Pane[], seeds: string, history: TalkId[]) => {
   const params = new URLSearchParams()
   panes.forEach((pane, i) => {
     const prefix = paramPrefix(i)
@@ -737,8 +718,6 @@ const writeUrl = (panes: Pane[], seeds: string, history: TalkId[], frozen: Seque
     const disabled = entries.flatMap((entry, j) => (entry.enabled ? [] : [j]))
     if (disabled.length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
     if (pane.experiments.length > 0) params.set(`${prefix}experiments`, JSON.stringify(pane.experiments))
-    const sequence = frozen?.[i]
-    if (sequence) params.set(`${prefix}sequence`, JSON.stringify(sequence))
   })
   if (seeds.trim() !== '') params.set('seeds', seeds.trim())
   if (history.length > 0) params.set('history', JSON.stringify(history))
@@ -759,8 +738,15 @@ const execute = async (call: Call, base: TalkId[], entries: Entry[]): Promise<En
   return [...entries, ...trace.map((step) => ({ step, seed: call.seed }))]
 }
 
-const replay = ({ history, calls }: Sequence) =>
-  calls.reduce<Promise<Entry[]>>((entries, call) => entries.then((previous) => execute(call, history, previous)), Promise.resolve([]))
+// Make the calls in order. Once a call ends the sequence (no talk matched), later ones are skipped, as One more is.
+const replay = (calls: Call[], history: TalkId[]) =>
+  calls.reduce<Promise<Entry[]>>(
+    (entries, call) =>
+      entries.then((previous) =>
+        previous.length > 0 && !previous[previous.length - 1].step.talk ? previous : execute(call, history, previous),
+      ),
+    Promise.resolve([]),
+  )
 
 const describeError = (error: unknown) =>
   error instanceof UnexpectedResponseError
@@ -920,15 +906,10 @@ export const Preview = ({ active }: { active: boolean }) => {
     initial.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
   )
   const [history, setHistory] = useState<TalkId[]>(initial.history)
-  // The history the current results were generated from. Shared by all panes.
-  const [base, setBase] = useState<TalkId[]>(initial.panes[0].sequence?.history ?? [])
   const [seedText, setSeedText] = useState(initial.seeds)
   // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
   const [callSeeds, setCallSeeds] = useState<number[]>([])
   const [crafting, setCrafting] = useState(false)
-  const [frozen, setFrozen] = useState<Sequence[] | undefined>(() =>
-    initial.panes.every((pane) => pane.sequence) ? initial.panes.map((pane) => pane.sequence!) : undefined,
-  )
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
   const [hoveredRule, setHoveredRule] = useState<Rule>()
@@ -951,36 +932,11 @@ export const Preview = ({ active }: { active: boolean }) => {
     }
   }, [])
 
-  useEffect(() => {
-    const sequences = initial.panes.map((pane) => pane.sequence)
-    if (sequences.every((sequence) => !sequence)) return
-    let active = true
-    setLoading(true)
-    Promise.all(sequences.map((sequence) => (sequence ? replay(sequence) : Promise.resolve(undefined))))
-      .then((results) => {
-        if (!active) return
-        setPanes((current) =>
-          current.map((pane, i) => {
-            const sequence = sequences[i]
-            const entries = results[i]
-            return sequence && entries ? { ...pane, entries, calls: sequence.calls } : pane
-          }),
-        )
-        const longest = sequences.reduce<Call[]>((acc, s) => (s && s.calls.length > acc.length ? s.calls : acc), [])
-        setCallSeeds(longest.map((call) => call.seed))
-      })
-      .catch((e) => active && setError(describeError(e)))
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
-    }
-  }, [initial])
-
   const allRulesLoaded = panes.every((pane) => pane.rules)
 
   useEffect(() => {
-    if (active && allRulesLoaded) writeUrl(panes, seedText, history, frozen)
-  }, [active, allRulesLoaded, panes, seedText, history, frozen])
+    if (active && allRulesLoaded) writeUrl(panes, seedText, history)
+  }, [active, allRulesLoaded, panes, seedText, history])
 
   const seeds = parseSeeds(seedText)
   const byId = new Map((talks ?? []).map((talk) => [talk.id, talk]))
@@ -992,53 +948,29 @@ export const Preview = ({ active }: { active: boolean }) => {
   const [rulesA, rulesB] = [panes[0]?.rules, panes[1]?.rules]
   const ruleDiffs = comparing && rulesA && rulesB ? diffRules(rulesA, rulesB) : undefined
 
-  // Latest regeneration request per pane, so results of stale requests (e.g. while typing) are dropped.
-  const regenerations = useRef<number[]>([])
-  const regenerationCounter = useRef(0)
-  const cancelRegenerations = () => {
-    regenerations.current = []
+  // Latest request per pane, so results of stale requests (e.g. while typing) are dropped.
+  const requests = useRef<number[]>([])
+  const requestCounter = useRef(0)
+  const cancelRequests = () => {
+    requests.current = []
   }
 
-  // Replay the pane's calls (same history, seeds and counts) with its new config, so its results never go stale.
-  // While frozen, the frozen sequence is updated too.
-  const regenerate = (index: number, pane: Pane) => {
-    const sequence = frozen?.[index] ?? (pane.calls.length > 0 ? { history: base, calls: pane.calls } : undefined)
-    if (!sequence) return
-    const next = withConfig(sequence, pane.rules ?? [], pane.experiments)
-    const token = ++regenerationCounter.current
-    regenerations.current[index] = token
-    setError(undefined)
-    replay(next)
-      .then((entries) => {
-        if (regenerations.current[index] !== token) return
-        setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries, calls: next.calls } : p)))
-        setFrozen((current) => current?.map((s, i) => (i === index ? next : s)))
-      })
-      .catch((e) => regenerations.current[index] === token && setError(describeError(e)))
+  // (Re)generate a pane's results from scratch: the given seeds' calls, made with the pane's own config.
+  // Every input change goes through here, so results always reflect the inputs shown next to them.
+  const regenerate = (index: number, pane: Pane, seedsUsed: number[], fromHistory: TalkId[]): Promise<void> => {
+    if (seedsUsed.length === 0) return Promise.resolve()
+    const token = ++requestCounter.current
+    requests.current[index] = token
+    return replay(callsFor(seedsUsed, pane), fromHistory).then((entries) => {
+      if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
+    })
   }
 
-  const run = async (count: number, fresh: boolean) => {
-    if (!seeds || !allRulesLoaded) return
-    const index = fresh ? 0 : callSeeds.length
-    const seed = seeds.length === 0 ? randomSeed() : seeds[Math.min(index, seeds.length - 1)]
+  const regenerateAll = async (seedsUsed: number[], fromHistory: TalkId[], current: Pane[] = panes) => {
     setLoading(true)
     setError(undefined)
-    setFrozen(undefined)
-    cancelRegenerations()
-    const nextBase = fresh ? history : base
     try {
-      const results = await Promise.all(
-        panes.map(async (pane) => {
-          const start = fresh ? { ...pane, calls: [], entries: [] } : pane
-          if (!fresh && (start.entries.length === 0 || isExhausted(start))) return undefined
-          const call = { rules: enabledRules(start.rules ?? []), experiments: start.experiments, seed, count }
-          const entries = await execute(call, nextBase, start.entries)
-          return { calls: [...start.calls, call], entries }
-        }),
-      )
-      setPanes((current) => current.map((pane, i) => (results[i] ? { ...pane, ...results[i] } : pane)))
-      setBase(nextBase)
-      setCallSeeds(fresh ? [seed] : [...callSeeds, seed])
+      await Promise.all(current.map((pane, i) => regenerate(i, pane, seedsUsed, fromHistory)))
     } catch (e) {
       setError(describeError(e))
     } finally {
@@ -1046,27 +978,74 @@ export const Preview = ({ active }: { active: boolean }) => {
     }
   }
 
-  const freeze = () => {
-    setFrozen(panes.map((pane) => ({ history: base, calls: pane.calls })))
-    setHistory(base)
-    setSeedText(callSeeds.join(', '))
+  // Seeds from the URL reproduce the results they were frozen with, once the rules are known.
+  const autoGenerated = useRef(false)
+  useEffect(() => {
+    if (autoGenerated.current || !allRulesLoaded) return
+    autoGenerated.current = true
+    const fromUrl = parseSeeds(initial.seeds)
+    if (!fromUrl || fromUrl.length === 0) return
+    setCallSeeds(fromUrl)
+    regenerateAll(fromUrl, history)
+  })
+
+  const nextSeed = (index: number) => (!seeds || seeds.length === 0 ? randomSeed() : seeds[Math.min(index, seeds.length - 1)])
+
+  const generate = () => {
+    const next = [nextSeed(0)]
+    setCallSeeds(next)
+    regenerateAll(next, history)
   }
+
+  // One more call on every pane that hasn't run out of talks.
+  const oneMore = async () => {
+    const seed = nextSeed(callSeeds.length)
+    const next = [...callSeeds, seed]
+    setCallSeeds(next)
+    setLoading(true)
+    setError(undefined)
+    try {
+      await Promise.all(
+        panes.map(async (pane, index) => {
+          if (pane.entries.length === 0 || isExhausted(pane)) return
+          const token = ++requestCounter.current
+          requests.current[index] = token
+          const [call] = callsFor([seed], pane)
+          const entries = await execute({ ...call, count: 1 }, history, pane.entries)
+          if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
+        }),
+      )
+    } catch (e) {
+      setError(describeError(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Freezing only pins the seeds used so far into the seeds input (and so the URL).
+  const frozenSeedText = callSeeds.join(', ')
+  const frozen = callSeeds.length > 0 && seedText.trim() === frozenSeedText
+  const freeze = () => setSeedText(frozenSeedText)
 
   const updatePane = (index: number, pane: Pane) => {
     setPanes((current) => current.map((p, i) => (i === index ? pane : p)))
     const current = panes[index]
-    if (pane.rules !== current?.rules || pane.experiments !== current?.experiments) regenerate(index, pane)
+    if (pane.rules !== current?.rules || pane.experiments !== current?.experiments)
+      regenerate(index, pane, callSeeds, history).catch((e) => setError(describeError(e)))
+  }
+
+  const updateHistory = (next: TalkId[]) => {
+    setHistory(next)
+    regenerateAll(callSeeds, next)
   }
 
   const compare = () => {
-    cancelRegenerations()
-    setFrozen(undefined)
+    cancelRequests()
     setPanes([...panes, { ...panes[panes.length - 1] }])
   }
 
   const removePane = (index: number) => {
-    cancelRegenerations()
-    setFrozen(undefined)
+    cancelRequests()
     setPanes(panes.filter((_, i) => i !== index))
   }
 
@@ -1088,7 +1067,7 @@ export const Preview = ({ active }: { active: boolean }) => {
               Clear
             </button>
           </div>
-          <p className="hint">One per call, comma-separated. The last one repeats.</p>
+          <p className="hint">One per call, comma-separated; the last one repeats. Empty means random. Links with seeds regenerate on load.</p>
         </section>
         <section>
           <h2>History</h2>
@@ -1105,21 +1084,26 @@ export const Preview = ({ active }: { active: boolean }) => {
             <button className="secondary" onClick={() => setCrafting(true)} disabled={!talks}>
               Craft history
             </button>
-            <button className="secondary" onClick={() => setHistory([])} disabled={history.length === 0}>
+            <button className="secondary" onClick={() => updateHistory([])} disabled={history.length === 0}>
               Clear
             </button>
           </div>
         </section>
       </div>
       <div className="toolbar">
-        <button onClick={() => run(initialCount, true)} disabled={loading || !seeds || !allRulesLoaded}>
+        <button onClick={generate} disabled={loading || !seeds || !allRulesLoaded}>
           Generate
         </button>
-        <button onClick={() => run(1, false)} disabled={loading || !seeds || !canContinue}>
+        <button onClick={oneMore} disabled={loading || !seeds || !canContinue}>
           {loading ? 'Loading...' : 'One more'}
         </button>
-        <button className="secondary" onClick={freeze} disabled={loading || !generated || frozen !== undefined}>
-          {frozen ? 'Frozen in URL' : 'Freeze'}
+        <button
+          className="secondary"
+          onClick={freeze}
+          disabled={loading || !generated || frozen}
+          title="Pin the seeds used so far into the seeds input, so the link reproduces these results"
+        >
+          {frozen ? 'Seeds frozen' : 'Freeze seeds'}
         </button>
         <span className="spacer" />
         {panes.length < maxPanes && (
@@ -1143,7 +1127,7 @@ export const Preview = ({ active }: { active: boolean }) => {
           <PaneView
             key={i}
             pane={pane}
-            base={base}
+            base={history}
             mismatch={mismatch}
             focusRequest={focusRequest}
             ruleDiffs={ruleDiffs?.[i]}
@@ -1160,7 +1144,7 @@ export const Preview = ({ active }: { active: boolean }) => {
         ))}
       </div>
       {crafting && talks && (
-        <CraftHistory talks={talks} history={history} onSave={setHistory} onClose={() => setCrafting(false)} />
+        <CraftHistory talks={talks} history={history} onSave={updateHistory} onClose={() => setCrafting(false)} />
       )}
     </div>
   )
