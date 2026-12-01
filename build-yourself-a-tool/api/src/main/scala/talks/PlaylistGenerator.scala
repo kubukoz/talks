@@ -57,25 +57,25 @@ object PlaylistGenerator {
               case ItemKind.AD   => (config.ads, ads)
             }
 
-          engine.evaluate(kind, rules, pool, history, experiments).flatMap { evaluation =>
-            evaluation
-              .matching
-              .match {
-                case Nil      => IO.pure(none[PlaylistItem])
-                case matching => randomizer.elementOf(matching).map(_.some)
-              }
-              .map { pick =>
-                val annotated =
-                  pick.fold(evaluation) { picked =>
-                    evaluation.copy(rules = evaluation.rules.map { ruleEvaluation =>
-                      ruleEvaluation.copy(satisfiesPredicate =
-                        engine.satisfiesPredicate(ruleEvaluation.rule, picked)
-                      )
-                    })
-                  }
+          engine.evaluate(kind, rules, pool, history, experiments).flatMap {
+            (evaluation, matching) =>
+              matching
+                .match {
+                  case Nil      => IO.pure(none[PlaylistItem])
+                  case matching => randomizer.elementOf(matching).map(_.some)
+                }
+                .map { pick =>
+                  val annotated =
+                    pick.fold(evaluation) { picked =>
+                      evaluation.copy(rules = evaluation.rules.map { ruleEvaluation =>
+                        ruleEvaluation.copy(satisfiesPredicate =
+                          engine.satisfiesPredicate(ruleEvaluation.rule, picked)
+                        )
+                      })
+                    }
 
-                (annotated, pick)
-              }
+                  (annotated, pick)
+                }
           }
         }
 

@@ -1120,3 +1120,65 @@ main:has(.compare.comparing) {
 .experiments .hint {
   font-size: 12px;
 }
+
+/* An item known only by id; hovering shows a preview from the frontend's own backend. */
+.previewed {
+  cursor: default;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.preview-card.loading {
+  display: block;
+  width: auto;
+}
+
+.preview-card {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+  width: 360px;
+  padding: 10px;
+  background: var(--card);
+  color: var(--fg);
+  border-radius: 8px;
+  box-shadow: var(--card-edge), 0 8px 24px rgba(0, 0, 0, 0.18);
+  text-align: left;
+  font-variant-numeric: normal;
+  pointer-events: none;
+}
+
+.preview-image img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+.preview-card.ad .preview-image {
+  background: #f6f4f0;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.preview-card.ad .preview-image img {
+  object-fit: contain;
+}
+
+.preview-text {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.preview-title {
+  font-weight: 600;
+}
+
+.preview-subtitle {
+  font-size: 12px;
+  color: var(--muted);
+}

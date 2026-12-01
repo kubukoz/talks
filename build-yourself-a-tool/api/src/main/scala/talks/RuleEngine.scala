@@ -12,6 +12,7 @@ import talks.api.Evaluation
 import talks.api.Experiment
 import talks.api.ItemKind
 import talks.api.ItemPredicate
+import talks.api.ItemRef
 import talks.api.PlaylistItem
 import talks.api.Rule
 import talks.api.RuleEvaluation
@@ -19,13 +20,14 @@ import talks.api.RuleOutcome
 
 trait RuleEngine {
 
+  // The trace only names items (ItemRef); the items still matching come alongside, for picking from.
   def evaluate(
     kind: ItemKind,
     rules: List[Rule],
     candidates: List[PlaylistItem],
     history: List[PlaylistItem],
     experiments: Set[Experiment],
-  ): IO[Evaluation]
+  ): IO[(Evaluation, List[PlaylistItem])]
 
   def satisfiesPredicate(rule: Rule, item: PlaylistItem): Option[Boolean]
 }
@@ -41,7 +43,7 @@ object RuleEngine {
         candidates: List[PlaylistItem],
         history: List[PlaylistItem],
         experiments: Set[Experiment],
-      ): IO[Evaluation] = {
+      ): IO[(Evaluation, List[PlaylistItem])] = {
         val position = history.size + 1
         val neverSkippable = experiments.contains(Experiment.NEVER_SKIPPABLE)
 
@@ -70,7 +72,7 @@ object RuleEngine {
                 outcome = outcome,
                 matchedBefore = remaining.size,
                 matchedAfter = matched.size,
-                rejected = rejected,
+                rejected = rejected.map(refOf),
                 durationNanos = elapsed.toNanos,
                 logs = logs,
                 context = diagnostics.context,
@@ -89,7 +91,14 @@ object RuleEngine {
         (rules, candidates, List.empty[RuleEvaluation]).tailRecM {
           case (Nil, remaining, evaluations) =>
             IO.pure(
-              Evaluation(kind = kind, matching = remaining, rules = evaluations.reverse).asRight
+              (
+                Evaluation(
+                  kind = kind,
+                  matching = remaining.map(refOf),
+                  rules = evaluations.reverse,
+                ),
+                remaining,
+              ).asRight
             )
 
           case (rule :: rest, remaining, evaluations) =>
@@ -98,10 +107,9 @@ object RuleEngine {
                 val stopped = evaluation.copy(logs =
                   evaluation.logs :+ s"No candidates left, so the remaining ${rest.size} rule(s) are not evaluated"
                 )
-                Evaluation(
-                  kind = kind,
-                  matching = Nil,
-                  rules = (stopped :: evaluations).reverse,
+                (
+                  Evaluation(kind = kind, matching = Nil, rules = (stopped :: evaluations).reverse),
+                  Nil,
                 ).asRight
 
               case (next, evaluation) => (rest, next, evaluation :: evaluations).asLeft
@@ -115,6 +123,15 @@ object RuleEngine {
         )
 
     }
+
+  private def refOf(item: PlaylistItem): ItemRef = ItemRef(
+    id = item.id,
+    title =
+      item match {
+        case talk: PlaylistItem.Talk => talk.title
+        case ad: PlaylistItem.Ad     => ad.name
+      },
+  )
 
   private given Semigroup[Document] = Semigroup.last
 

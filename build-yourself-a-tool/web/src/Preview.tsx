@@ -18,9 +18,11 @@ import {
   type ItemKind,
   ItemKindSchema,
   type ItemPredicate,
+  type ItemRef,
   type PlaylistItem,
 } from './generated'
 import { ItemRow, itemTitle } from './ItemRow'
+import { PreviewedItem } from './PreviewedItem'
 
 const defaultLength = 10
 
@@ -367,7 +369,9 @@ const EvaluationRow = ({
           <summary>{evaluation.rejected.length}</summary>
           <ul>
             {evaluation.rejected.map((item) => (
-              <li key={item.id}>{itemTitle(item)}</li>
+              <li key={item.id}>
+                <PreviewedItem item={item} />
+              </li>
             ))}
           </ul>
         </details>
@@ -463,7 +467,7 @@ const firstResultMismatch = (a: Entry[], b: Entry[]): number | undefined => {
   return undefined
 }
 
-const titles = (items: PlaylistItem[]) => items.map(itemTitle).join('\n')
+const titles = (items: ItemRef[]) => items.map((item) => item.title).join('\n')
 
 // Deterministic parts of a rule evaluation, in the order the engine produces them. Timings are left out.
 const evaluationFields: [string, (evaluation: RuleEvaluation) => string][] = [

@@ -22,7 +22,7 @@ structure Evaluation {
     kind: ItemKind
 
     @required
-    matching: [PlaylistItem]
+    matching: [ItemRef]
 
     @required
     rules: [RuleEvaluation]
@@ -42,7 +42,7 @@ structure RuleEvaluation {
     matchedAfter: Integer
 
     @required
-    rejected: [PlaylistItem]
+    rejected: [ItemRef]
 
     @required
     durationNanos: Long
@@ -65,4 +65,13 @@ enum RuleOutcome {
     APPLIED
     SKIPPED
     INACTIVE
+}
+
+/// Enough to name an item in the trace. Anything more is fetched by id when needed.
+structure ItemRef {
+    @required
+    id: ItemId
+
+    @required
+    title: String
 }
