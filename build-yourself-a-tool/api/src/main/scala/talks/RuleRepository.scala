@@ -1,17 +1,17 @@
 package talks
 
 import cats.effect.IO
-import talks.api.Rule
+import talks.api.RuleSet
 
 trait RuleRepository {
-  def getAll: IO[List[Rule]]
+  def getAll: IO[RuleSet]
 }
 
 object RuleRepository {
 
-  def const(rules: List[Rule]): RuleRepository =
+  def const(rules: RuleSet): RuleRepository =
     new RuleRepository {
-      val getAll: IO[List[Rule]] = IO.pure(rules)
+      val getAll: IO[RuleSet] = IO.pure(rules)
     }
 
 }

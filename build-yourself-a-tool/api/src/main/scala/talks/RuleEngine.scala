@@ -20,6 +20,7 @@ import talks.api.RuleOutcome
 trait RuleEngine {
 
   def evaluate(
+    kind: ItemKind,
     rules: List[Rule],
     candidates: List[PlaylistItem],
     history: List[PlaylistItem],
@@ -35,6 +36,7 @@ object RuleEngine {
     new RuleEngine {
 
       def evaluate(
+        kind: ItemKind,
         rules: List[Rule],
         candidates: List[PlaylistItem],
         history: List[PlaylistItem],
@@ -86,7 +88,9 @@ object RuleEngine {
         // Once no candidates are left, later rules can't change the outcome, so evaluation stops there.
         (rules, candidates, List.empty[RuleEvaluation]).tailRecM {
           case (Nil, remaining, evaluations) =>
-            IO.pure(Evaluation(matching = remaining, rules = evaluations.reverse).asRight)
+            IO.pure(
+              Evaluation(kind = kind, matching = remaining, rules = evaluations.reverse).asRight
+            )
 
           case (rule :: rest, remaining, evaluations) =>
             evaluateRule(rule, remaining).map {
@@ -94,7 +98,11 @@ object RuleEngine {
                 val stopped = evaluation.copy(logs =
                   evaluation.logs :+ s"No candidates left, so the remaining ${rest.size} rule(s) are not evaluated"
                 )
-                Evaluation(matching = Nil, rules = (stopped :: evaluations).reverse).asRight
+                Evaluation(
+                  kind = kind,
+                  matching = Nil,
+                  rules = (stopped :: evaluations).reverse,
+                ).asRight
 
               case (next, evaluation) => (rest, next, evaluation :: evaluations).asLeft
             }
@@ -156,51 +164,27 @@ object RuleEngine {
 
       case Rule.Requirement(predicate, _) => expect(predicate, true)
 
-      case Rule.Every(n, predicate, _) =>
-        val slot = position % n == 0
-        val (matching, other) = candidates.partition(satisfies(predicate, _))
-
-        val (kept, rejected, message) =
-          if (!slot)
-            (
-              other,
-              matching,
-              s"Position $position is not a slot, so it needs an item that ${describe(predicate, false)}",
-            )
-          else if (other.isEmpty)
-            // A matching item only ever takes the place of another one, so with nothing to replace, nothing is picked.
-            (
-              Nil,
-              matching,
-              s"Position $position is a slot, but nothing is left for a matching item to replace",
-            )
-          else if (matching.isEmpty)
-            (
-              other,
-              Nil,
-              s"Position $position is a slot, but no item ${describe(predicate, true)}, so another one takes it",
-            )
-          else
-            (
-              matching,
-              other,
-              s"Position $position is a slot, so it needs an item that ${describe(predicate, true)}",
-            )
-
-        context(
-          "slot" -> Document.DBoolean(slot),
-          "satisfyingCandidates" -> number(matching.size),
-        ) *>
-          log(message).as((kept, rejected).some)
-
-      case Rule.Spacing(n, predicate, _) =>
-        history.lastIndexWhere(satisfies(predicate, _)) match {
-          case -1 =>
+      case Rule.Spacing(n, predicate, _, offset) =>
+        (history.lastIndexWhere(satisfies(predicate, _)), offset) match {
+          case (-1, None) =>
             log(
               s"No earlier item ${describe(predicate, true)}, so spacing starts once one is played"
             )
               .as(None)
-          case lastIndex =>
+
+          case (-1, Some(first)) =>
+            val due = position >= first
+
+            context("firstDuePosition" -> number(first)) *>
+              log(
+                if (due)
+                  s"No earlier item ${describe(predicate, true)}, and the first one is due at position $first"
+                else
+                  s"Too soon: the first item that ${describe(predicate, true)} is due at position $first"
+              ) *>
+              expect(predicate, due)
+
+          case (lastIndex, _) =>
             val lastPosition = lastIndex + 1
             val distance = position - lastPosition
             val due = distance >= n
@@ -221,10 +205,9 @@ object RuleEngine {
 
   private def predicateOf(rule: Rule): Option[ItemPredicate] =
     rule match {
-      case Rule.NoRepeats(_)              => None
-      case Rule.Requirement(predicate, _) => Some(predicate)
-      case Rule.Spacing(_, predicate, _)  => Some(predicate)
-      case Rule.Every(_, predicate, _)    => Some(predicate)
+      case Rule.NoRepeats(_)                => None
+      case Rule.Requirement(predicate, _)   => Some(predicate)
+      case Rule.Spacing(_, predicate, _, _) => Some(predicate)
     }
 
   private def describe(predicate: ItemPredicate, positive: Boolean): String =

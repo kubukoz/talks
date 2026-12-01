@@ -11,6 +11,7 @@ import talks.api.CountryCode
 import talks.api.ItemKind
 import talks.api.ItemPredicate
 import talks.api.Rule
+import talks.api.RuleSet
 
 object Main extends IOApp.Simple {
 
@@ -18,13 +19,17 @@ object Main extends IOApp.Simple {
     for {
       given ItemRepository <- ItemRepository.resources.toResource
       given RuleRepository = RuleRepository.const(
-        List(
-          Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
-          Rule.NoRepeats(),
-          Rule.Spacing(2, ItemPredicate.hasTag("ai")),
-          Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
-          // Last, so it sees what the other rules left: an ad only takes a slot a talk could have filled.
-          Rule.Every(5, ItemPredicate.kind(ItemKind.AD)),
+        RuleSet(
+          talk = List(
+            Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
+            Rule.NoRepeats(),
+            Rule.Spacing(2, ItemPredicate.hasTag("ai")),
+            Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
+          ),
+          ad = List(
+            Rule.NoRepeats(),
+            Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), offset = Some(5)),
+          ),
         )
       )
       given RecommendationRepository <- RecommendationRepository.inMemory.toResource

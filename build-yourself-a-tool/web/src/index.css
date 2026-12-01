@@ -519,6 +519,14 @@ input.invalid {
   margin: 8px 0;
 }
 
+.trace caption {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 0;
+}
+
 .trace th,
 .trace td {
   text-align: left;

@@ -5,12 +5,13 @@ import { CraftHistory } from './CraftHistory'
 import { DiffCells } from './Diff'
 import {
   ExperimentSchema,
-  RuleSchema,
+  RuleSetSchema,
   UnexpectedResponseError,
   type CountryCode,
   type Experiment,
   type GenerationStep,
   type Rule,
+  type RuleSet,
   type RuleEvaluation,
   type ItemId,
   ItemIdSchema,
@@ -61,13 +62,12 @@ const describePredicate = (predicate: ItemPredicate) => {
   return `is at most ${predicate.maxDurationSeconds / 60} min`
 }
 
-type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'every'
+type RuleKind = 'noRepeats' | 'require' | 'spacing'
 
 const ruleKinds: Record<RuleKind, string> = {
   noRepeats: 'No repeats',
   require: 'Require',
   spacing: 'Spacing',
-  every: 'Every',
 }
 
 const ruleKind = (rule: Rule): RuleKind => Object.keys(rule)[0] as RuleKind
@@ -80,13 +80,10 @@ const describeRule = (rule: Rule) => {
       <>
         Every item <span className="predicate">{describePredicate(rule.require.item)}</span>
       </>
-    ) : 'every' in rule ? (
-      <>
-        Every {rule.every.n}th position: item that <span className="predicate">{describePredicate(rule.every.item)}</span>
-      </>
     ) : (
       <>
-        Exactly {rule.spacing.n} apart: item that <span className="predicate">{describePredicate(rule.spacing.item)}</span>
+        Exactly {rule.spacing.n} apart
+        {rule.spacing.offset !== undefined && `, first at position ${rule.spacing.offset}`}: item that <span className="predicate">{describePredicate(rule.spacing.item)}</span>
       </>
     )
   return (
@@ -102,18 +99,14 @@ const isSkippable = (rule: Rule) =>
     ? rule.noRepeats.skippable
     : 'require' in rule
       ? rule.require.skippable
-      : 'every' in rule
-        ? rule.every.skippable
-        : rule.spacing.skippable
+      : rule.spacing.skippable
 
 const withSkippable = (rule: Rule, skippable: boolean): Rule =>
   'noRepeats' in rule
     ? { noRepeats: { ...rule.noRepeats, skippable } }
     : 'require' in rule
       ? { require: { ...rule.require, skippable } }
-      : 'every' in rule
-        ? { every: { ...rule.every, skippable } }
-        : { spacing: { ...rule.spacing, skippable } }
+      : { spacing: { ...rule.spacing, skippable } }
 
 const newRule = (kind: RuleKind, skippable: boolean): Rule => {
   switch (kind) {
@@ -123,14 +116,12 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
       return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
       return { spacing: { skippable, n: 3, item: { speakerCountry: 'PL' as CountryCode } } }
-    case 'every':
-      return { every: { skippable, n: 5, item: { kind: 'ad' } } }
   }
 }
 
 const positiveInt = (value: string) => Math.max(1, Number(value) || 1)
 
-type RuleField = 'enabled' | 'skippable' | 'n' | 'predicateKind' | 'predicateValue'
+type RuleField = 'enabled' | 'skippable' | 'n' | 'offset' | 'predicateKind' | 'predicateValue'
 
 // How a rule in one compared config differs from its counterpart in the other.
 type RuleDiff = { unmatched: boolean; fields: RuleField[] }
@@ -140,7 +131,7 @@ const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
   if (a.enabled !== b.enabled) fields.push('enabled')
   if (isSkippable(a.rule) !== isSkippable(b.rule)) fields.push('skippable')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.n !== b.rule.spacing.n) fields.push('n')
-  if ('every' in a.rule && 'every' in b.rule && a.rule.every.n !== b.rule.every.n) fields.push('n')
+  if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.offset !== b.rule.spacing.offset) fields.push('offset')
   const [pa, pb] = [rulePredicate(a.rule), rulePredicate(b.rule)]
   if (pa && pb) {
     if (predicateKind(pa) !== predicateKind(pb)) fields.push('predicateKind', 'predicateValue')
@@ -314,29 +305,25 @@ const RuleEditor = ({
           />
           <span className="hint">matches exactly this far apart</span>
         </div>
+        <div className="row">
+          <span className="label">Offset</span>
+          <input
+            className={differs(diff, 'offset')}
+            type="number"
+            min={1}
+            placeholder="none"
+            value={rule.spacing.offset ?? ''}
+            onChange={(e) =>
+              onChange({
+                spacing: { ...rule.spacing, offset: e.target.value === '' ? undefined : positiveInt(e.target.value) },
+              })
+            }
+          />
+          <span className="hint">first match is due here; empty: spacing starts once one plays</span>
+        </div>
         <PredicateEditor
           predicate={rule.spacing.item}
           onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
-          diff={diff}
-        />
-      </>
-    )}
-    {'every' in rule && (
-      <>
-        <div className="row">
-          <span className="label">Every</span>
-          <input
-            className={differs(diff, 'n')}
-            type="number"
-            min={1}
-            value={rule.every.n}
-            onChange={(e) => onChange({ every: { ...rule.every, n: positiveInt(e.target.value) } })}
-          />
-          <span className="hint">replaces every nth item, and appears nowhere else</span>
-        </div>
-        <PredicateEditor
-          predicate={rule.every.item}
-          onChange={(item) => onChange({ every: { ...rule.every, item } })}
           diff={diff}
         />
       </>
@@ -416,6 +403,13 @@ const EvaluationRow = ({
 
 type Entry = { step: GenerationStep; seed: number }
 
+const itemKinds = ItemKindSchema.options
+
+const ruleSetLabels: Record<ItemKind, string> = { talk: 'Talk rules', ad: 'Ad rules' }
+
+// A rule is identified by its content within its rule set: the same rule can appear in both sets.
+type Hovered = { kind: ItemKind; rule: Rule }
+
 const canonical = (value: unknown): string =>
   JSON.stringify(value, (_, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -423,22 +417,21 @@ const canonical = (value: unknown): string =>
       : v,
   )
 
-const isHovered = (rule: Rule, hoveredRule: Rule | undefined) =>
-  hoveredRule !== undefined && canonical(rule) === canonical(hoveredRule)
+const isHovered = (kind: ItemKind, rule: Rule, hovered: Hovered | undefined) =>
+  hovered !== undefined && hovered.kind === kind && canonical(rule) === canonical(hovered.rule)
 
 const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
   'require' in rule
     ? rule.require.item
     : 'spacing' in rule
       ? rule.spacing.item
-      : 'every' in rule
-        ? rule.every.item
-        : undefined
+      : undefined
 
-const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
-  if (!rule || !step.item) return { className: '' }
+const highlightFor = (step: GenerationStep, hovered: Hovered | undefined) => {
+  if (!hovered || !step.item) return { className: '' }
+  const { kind, rule } = hovered
   const key = canonical(rule)
-  const evaluation = step.evaluation.rules.find((e) => canonical(e.rule) === key)
+  const evaluation = step.evaluations.find((e) => e.kind === kind)?.rules.find((e) => canonical(e.rule) === key)
   if (!evaluation) return { className: '' }
   const itemId = step.item.id
   return {
@@ -447,7 +440,7 @@ const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
   }
 }
 
-type MismatchLocation = { position: number; ruleIndex: number | undefined }
+type MismatchLocation = { position: number; kind: ItemKind | undefined; ruleIndex: number | undefined }
 
 type Diff = { what: string; a: string; b: string; json: boolean }
 
@@ -494,28 +487,35 @@ const firstMismatch = (a: Entry[], b: Entry[]): Mismatch | undefined => {
   return location && { ...location, resultPosition: firstResultMismatch(a, b) }
 }
 
+const ruleSetsTried = (step: GenerationStep) => step.evaluations.map((e) => ruleSetLabels[e.kind]).join(', ')
+
 const firstTraceMismatch = (a: Entry[], b: Entry[]): Omit<Mismatch, 'resultPosition'> | undefined => {
+  const unruled = { kind: undefined, ruleIndex: undefined, ruleA: undefined, ruleB: undefined }
   for (let k = 0; k < Math.max(a.length, b.length); k++) {
     const [sa, sb] = [a[k]?.step, b[k]?.step]
     if (!sa || !sb) {
       const position = (sa ?? sb)!.position
-      return { position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs: [{ what: 'step', a: absent(sa), b: absent(sb), json: false }] }
+      return { position, ...unruled, diffs: [{ what: 'step', a: absent(sa), b: absent(sb), json: false }] }
     }
-    const [ea, eb] = [sa.evaluation.rules, sb.evaluation.rules]
-    for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
-      const [ra, rb] = [ea[i], eb[i]]
-      const location = { position: sa.position, ruleIndex: i, ruleA: ra?.rule, ruleB: rb?.rule }
-      if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule', json: false }] }
-      // Rules of different types (e.g. after reordering) have nothing meaningful to diff field by field.
-      if (ruleKind(ra.rule) !== ruleKind(rb.rule)) return { ...location, diffs: [] }
-      const diffs = diffsOf(ra, rb, evaluationFields)
-      if (diffs.length > 0) return { ...location, diffs }
+    const [va, vb] = [sa.evaluations, sb.evaluations]
+    for (let j = 0; j < Math.max(va.length, vb.length); j++) {
+      const [ea, eb] = [va[j], vb[j]]
+      if (!ea || !eb || ea.kind !== eb.kind)
+        return { position: sa.position, ...unruled, diffs: [{ what: 'rule sets tried', a: ruleSetsTried(sa), b: ruleSetsTried(sb), json: false }] }
+      for (let i = 0; i < Math.max(ea.rules.length, eb.rules.length); i++) {
+        const [ra, rb] = [ea.rules[i], eb.rules[i]]
+        const location = { position: sa.position, kind: ea.kind, ruleIndex: i, ruleA: ra?.rule, ruleB: rb?.rule }
+        if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule', json: false }] }
+        // Rules of different types (e.g. after reordering) have nothing meaningful to diff field by field.
+        if (ruleKind(ra.rule) !== ruleKind(rb.rule)) return { ...location, diffs: [] }
+        const diffs = diffsOf(ra, rb, evaluationFields)
+        if (diffs.length > 0) return { ...location, diffs }
+      }
+      const diffs = diffsOf(ea, eb, [['final candidates', (e) => titles(e.matching)]])
+      if (diffs.length > 0) return { position: sa.position, ...unruled, kind: ea.kind, diffs }
     }
-    const diffs = diffsOf(sa, sb, [
-      ['final candidates', (s) => titles(s.evaluation.matching)],
-      ['picked item', (s) => (s.item ? itemTitle(s.item) : 'none')],
-    ])
-    if (diffs.length > 0) return { position: sa.position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs }
+    const diffs = diffsOf(sa, sb, [['picked item', (s) => (s.item ? itemTitle(s.item) : 'none')]])
+    if (diffs.length > 0) return { position: sa.position, ...unruled, diffs }
   }
   return undefined
 }
@@ -542,7 +542,8 @@ const MismatchView = ({
         <div className="row">No differences in the trace.</div>
       </div>
     )
-  const { position, ruleIndex, ruleA, ruleB, diffs, resultPosition } = mismatch
+  const { position, kind, ruleIndex, ruleA, ruleB, diffs, resultPosition } = mismatch
+  const where = kind && ruleSetLabels[kind].toLowerCase()
   const sameRule = ruleA && ruleB && canonical(ruleA) === canonical(ruleB)
   return (
     <details className="mismatch-summary" open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
@@ -550,7 +551,7 @@ const MismatchView = ({
         <strong>
           {resultPosition === undefined ? 'Same results' : `Results differ from position ${resultPosition}`} · first
           trace mismatch: position {position}
-          {ruleIndex !== undefined ? `, rule ${ruleIndex + 1}` : ', after all rules'}
+          {ruleIndex !== undefined ? `, ${where} ${ruleIndex + 1}` : where ? `, after all ${where}` : ''}
         </strong>
         <button
           className="secondary"
@@ -604,8 +605,8 @@ const StepView = ({
   focusRequest,
 }: {
   entry: Entry
-  hoveredRule: Rule | undefined
-  onHover: (rule: Rule | undefined) => void
+  hoveredRule: Hovered | undefined
+  onHover: (hovered: Hovered | undefined) => void
   onSeed: (seed: number) => void
   // Set when this step holds the first trace mismatch between compared panes.
   mismatch: MismatchLocation | undefined
@@ -615,7 +616,6 @@ const StepView = ({
 }) => {
   const highlight = highlightFor(step, hoveredRule)
   const [open, setOpen] = useState(false)
-  const mismatchRule = mismatch?.ruleIndex
   const ref = useRef<HTMLLIElement>(null)
   // Only react to focus requests made while this step is mounted, never to one that predates it.
   const handledFocus = useRef(focusRequest)
@@ -660,31 +660,35 @@ const StepView = ({
             }}
           >
             {seed}
-          </button>{' '}
-          · {step.evaluation.matching.length} matching
+          </button>
         </summary>
-        <table>
-          <thead>
-            <tr>
-              <th>Rule</th>
-              <th>Outcome</th>
-              <th className="number">Matched</th>
-              <th className="number">Rejected</th>
-              <th className="number">Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {step.evaluation.rules.map((evaluation, i) => (
-              <EvaluationRow
-                key={i}
-                evaluation={evaluation}
-                onHover={onHover}
-                hovered={isHovered(evaluation.rule, hoveredRule)}
-                mismatch={mismatchRule === i}
-              />
-            ))}
-          </tbody>
-        </table>
+        {step.evaluations.map((evaluation) => (
+          <table key={evaluation.kind}>
+            <caption>
+              {ruleSetLabels[evaluation.kind]} · {evaluation.matching.length} matching
+            </caption>
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Outcome</th>
+                <th className="number">Matched</th>
+                <th className="number">Rejected</th>
+                <th className="number">Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {evaluation.rules.map((ruleEvaluation, i) => (
+                <EvaluationRow
+                  key={i}
+                  evaluation={ruleEvaluation}
+                  onHover={(rule) => onHover(rule && { kind: evaluation.kind, rule })}
+                  hovered={isHovered(evaluation.kind, ruleEvaluation.rule, hoveredRule)}
+                  mismatch={mismatch?.kind === evaluation.kind && mismatch.ruleIndex === i}
+                />
+              ))}
+            </tbody>
+          </table>
+        ))}
       </details>
     </li>
   )
@@ -698,12 +702,12 @@ const parseSeeds = (text: string): number[] | undefined => {
   return seeds.every(Number.isSafeInteger) ? seeds : undefined
 }
 
-type Call = { rules: Rule[]; experiments: Experiment[]; seed: number; count: number }
+type Call = { rules: RuleSet; experiments: Experiment[]; seed: number; count: number }
 
 // The calls made so far are fully described by their seeds: the first one is a Generate, the rest are One more.
 const callsFor = (seeds: number[], pane: Pane): Call[] =>
   seeds.map((seed, i) => ({
-    rules: enabledRules(pane.rules ?? []),
+    rules: pane.rules ? enabledRuleSet(pane.rules) : { talk: [], ad: [] },
     experiments: pane.experiments,
     seed,
     count: i === 0 ? initialCount : 1,
@@ -727,13 +731,24 @@ const toEntries = (rules: Rule[], disabled: number[] = []): RuleEntry[] =>
 
 const enabledRules = (entries: RuleEntry[]) => entries.filter((entry) => entry.enabled).map((entry) => entry.rule)
 
+type Rules = Record<ItemKind, RuleEntry[]>
+
+type Disabled = Partial<Record<ItemKind, number[]>>
+
+const toRules = (set: RuleSet, disabled: Disabled = {}): Rules => ({
+  talk: toEntries(set.talk, disabled.talk),
+  ad: toEntries(set.ad, disabled.ad),
+})
+
+const enabledRuleSet = (rules: Rules): RuleSet => ({ talk: enabledRules(rules.talk), ad: enabledRules(rules.ad) })
+
 type Pane = {
-  rules: RuleEntry[] | undefined
+  rules: Rules | undefined
   experiments: Experiment[]
   entries: Entry[]
 }
 
-const emptyPane = (rules: RuleEntry[] | undefined, experiments: Experiment[]): Pane => ({ rules, experiments, entries: [] })
+const emptyPane = (rules: Rules | undefined, experiments: Experiment[]): Pane => ({ rules, experiments, entries: [] })
 
 const allExperiments = ExperimentSchema.options
 
@@ -747,16 +762,17 @@ const paramPrefix = (index: number) => (index === 0 ? '' : 'compare-')
 
 const paneLabel = (index: number) => String.fromCharCode('A'.charCodeAt(0) + index)
 
-type UrlPane = { rules: RuleEntry[] | undefined; experiments: Experiment[] }
+type UrlPane = { rules: Rules | undefined; experiments: Experiment[] }
 
 const readUrl = () => {
   const params = new URLSearchParams(window.location.search)
   const readPane = (index: number): UrlPane => {
     const prefix = paramPrefix(index)
-    const rules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
-    const disabled = parseParam(params, `${prefix}disabled`, z.array(z.number().int())) ?? []
+    const rules = parseParam(params, `${prefix}rules`, RuleSetSchema)
+    const indices = z.array(z.number().int()).optional()
+    const disabled = parseParam(params, `${prefix}disabled`, z.object({ talk: indices, ad: indices })) ?? {}
     return {
-      rules: rules && toEntries(rules, disabled),
+      rules: rules && toRules(rules, disabled),
       experiments: parseParam(params, `${prefix}experiments`, z.array(ExperimentSchema)) ?? [],
     }
   }
@@ -775,10 +791,14 @@ const writeUrl = (panes: Pane[], seeds: string, history: ItemId[]) => {
   const params = new URLSearchParams()
   panes.forEach((pane, i) => {
     const prefix = paramPrefix(i)
-    const entries = pane.rules ?? []
-    params.set(`${prefix}rules`, JSON.stringify(entries.map((entry) => entry.rule)))
-    const disabled = entries.flatMap((entry, j) => (entry.enabled ? [] : [j]))
-    if (disabled.length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
+    const rules = pane.rules ?? { talk: [], ad: [] }
+    params.set(`${prefix}rules`, JSON.stringify({ talk: rules.talk.map((e) => e.rule), ad: rules.ad.map((e) => e.rule) }))
+    const disabled: Disabled = {}
+    for (const kind of itemKinds) {
+      const indices = rules[kind].flatMap((entry, j) => (entry.enabled ? [] : [j]))
+      if (indices.length > 0) disabled[kind] = indices
+    }
+    if (Object.keys(disabled).length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
     if (pane.experiments.length > 0) params.set(`${prefix}experiments`, JSON.stringify(pane.experiments))
   })
   if (seeds.trim() !== '') params.set('seeds', seeds.trim())
@@ -819,6 +839,64 @@ const describeError = (error: unknown) =>
 
 const isExhausted = (pane: Pane) => pane.entries.length > 0 && !pane.entries[pane.entries.length - 1].step.item
 
+const RuleList = ({
+  kind,
+  rules,
+  defaults,
+  diffs,
+  hoveredRule,
+  onHover,
+  onChange,
+}: {
+  kind: ItemKind
+  rules: RuleEntry[]
+  defaults: Rule[] | undefined
+  diffs: RuleDiff[] | undefined
+  hoveredRule: Hovered | undefined
+  onHover: (hovered: Hovered | undefined) => void
+  onChange: (rules: RuleEntry[]) => void
+}) => {
+  const updateRule = (index: number, entry: RuleEntry) => onChange(rules.map((r, i) => (i === index ? entry : r)))
+
+  const moveRule = (from: number, to: number) => {
+    const next = [...rules]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    onChange(next)
+  }
+
+  return (
+    <>
+      <h2>{ruleSetLabels[kind]}</h2>
+      <ol className="rules">
+        {rules.map(({ rule, enabled }, i) => (
+          <RuleEditor
+            key={i}
+            rule={rule}
+            enabled={enabled}
+            diff={diffs?.[i]}
+            onToggle={(next) => updateRule(i, { rule, enabled: next })}
+            onChange={(next) => updateRule(i, { rule: next, enabled })}
+            onRemove={() => onChange(rules.filter((_, j) => j !== i))}
+            onMoveUp={i > 0 ? () => moveRule(i, i - 1) : undefined}
+            onMoveDown={i < rules.length - 1 ? () => moveRule(i, i + 1) : undefined}
+            onHover={(hovered) => onHover(hovered && { kind, rule: hovered })}
+            hovered={isHovered(kind, rule, hoveredRule)}
+          />
+        ))}
+      </ol>
+      <div className="actions">
+        <button className="secondary" onClick={() => onChange([...rules, { rule: newRule('require', false), enabled: true }])}>
+          Add rule
+        </button>
+        <button className="secondary" onClick={() => defaults && onChange(toEntries(defaults))} disabled={!defaults}>
+          Reset to defaults
+        </button>
+      </div>
+    </>
+  )
+}
+
 const PaneView = ({
   pane,
   label,
@@ -835,7 +913,7 @@ const PaneView = ({
   ruleDiffs,
   otherExperiments,
 }: {
-  ruleDiffs: RuleDiff[] | undefined
+  ruleDiffs: Record<ItemKind, RuleDiff[]> | undefined
   // The other compared config's experiments, to highlight differences.
   otherExperiments: Experiment[] | undefined
   base: ItemId[]
@@ -843,26 +921,16 @@ const PaneView = ({
   focusRequest: FocusRequest | undefined
   pane: Pane
   label: string | undefined
-  defaultRules: Rule[] | undefined
+  defaultRules: RuleSet | undefined
   byId: Map<ItemId, PlaylistItem>
-  hoveredRule: Rule | undefined
-  onHover: (rule: Rule | undefined) => void
+  hoveredRule: Hovered | undefined
+  onHover: (hovered: Hovered | undefined) => void
   onChange: (pane: Pane) => void
   onRemove: (() => void) | undefined
   onSeed: (seed: number) => void
 }) => {
   const { entries } = pane
-  const rules = pane.rules ?? []
-  const setRules = (next: RuleEntry[]) => onChange({ ...pane, rules: next })
-
-  const updateRule = (index: number, entry: RuleEntry) => setRules(rules.map((r, i) => (i === index ? entry : r)))
-
-  const moveRule = (from: number, to: number) => {
-    const next = [...rules]
-    const [moved] = next.splice(from, 1)
-    next.splice(to, 0, moved)
-    setRules(next)
-  }
+  const rules = pane.rules ?? { talk: [], ad: [] }
 
   return (
     <div className="preview">
@@ -877,32 +945,18 @@ const PaneView = ({
             )}
           </div>
         )}
-        <h2>Rules</h2>
-        <ol className="rules">
-          {rules.map(({ rule, enabled }, i) => (
-            <RuleEditor
-              key={i}
-              rule={rule}
-              enabled={enabled}
-              diff={ruleDiffs?.[i]}
-              onToggle={(next) => updateRule(i, { rule, enabled: next })}
-              onChange={(next) => updateRule(i, { rule: next, enabled })}
-              onRemove={() => setRules(rules.filter((_, j) => j !== i))}
-              onMoveUp={i > 0 ? () => moveRule(i, i - 1) : undefined}
-              onMoveDown={i < rules.length - 1 ? () => moveRule(i, i + 1) : undefined}
-              onHover={onHover}
-              hovered={isHovered(rule, hoveredRule)}
-            />
-          ))}
-        </ol>
-        <div className="actions">
-          <button className="secondary" onClick={() => setRules([...rules, { rule: newRule('require', false), enabled: true }])}>
-            Add rule
-          </button>
-          <button className="secondary" onClick={() => defaultRules && setRules(toEntries(defaultRules))} disabled={!defaultRules}>
-            Reset to defaults
-          </button>
-        </div>
+        {itemKinds.map((kind) => (
+          <RuleList
+            key={kind}
+            kind={kind}
+            rules={rules[kind]}
+            defaults={defaultRules?.[kind]}
+            diffs={ruleDiffs?.[kind]}
+            hoveredRule={hoveredRule}
+            onHover={onHover}
+            onChange={(next) => onChange({ ...pane, rules: { ...rules, [kind]: next } })}
+          />
+        ))}
         <h2>Experiments</h2>
         <ul className="experiments">
           {allExperiments.map((experiment) => {
@@ -962,7 +1016,7 @@ const PaneView = ({
 
 export const Preview = ({ active }: { active: boolean }) => {
   const [initial] = useState(readUrl)
-  const [defaultRules, setDefaultRules] = useState<Rule[]>()
+  const [defaultRules, setDefaultRules] = useState<RuleSet>()
   const [items, setItems] = useState<PlaylistItem[]>()
   const [panes, setPanes] = useState<Pane[]>(() =>
     initial.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
@@ -974,7 +1028,7 @@ export const Preview = ({ active }: { active: boolean }) => {
   const [crafting, setCrafting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
-  const [hoveredRule, setHoveredRule] = useState<Rule>()
+  const [hoveredRule, setHoveredRule] = useState<Hovered>()
   const [mismatchOpen, setMismatchOpen] = useState(false)
   const [focusRequest, setFocusRequest] = useState<FocusRequest>()
 
@@ -984,7 +1038,7 @@ export const Preview = ({ active }: { active: boolean }) => {
       .then(([{ rules }, { items }]) => {
         if (active) {
           setDefaultRules(rules)
-          setPanes((current) => current.map((pane) => ({ ...pane, rules: pane.rules ?? toEntries(rules) })))
+          setPanes((current) => current.map((pane) => ({ ...pane, rules: pane.rules ?? toRules(rules) })))
           setItems(items)
         }
       })
@@ -1008,7 +1062,9 @@ export const Preview = ({ active }: { active: boolean }) => {
   const comparable = comparing && panes.every((pane) => pane.entries.length > 0)
   const mismatch = comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined
   const [rulesA, rulesB] = [panes[0]?.rules, panes[1]?.rules]
-  const ruleDiffs = comparing && rulesA && rulesB ? diffRules(rulesA, rulesB) : undefined
+  const ruleDiffPairs =
+    comparing && rulesA && rulesB ? { talk: diffRules(rulesA.talk, rulesB.talk), ad: diffRules(rulesA.ad, rulesB.ad) } : undefined
+  const ruleDiffs = (index: number) => ruleDiffPairs && { talk: ruleDiffPairs.talk[index], ad: ruleDiffPairs.ad[index] }
 
   // Latest request per pane, so results of stale requests (e.g. while typing) are dropped.
   const requests = useRef<number[]>([])
@@ -1192,7 +1248,7 @@ export const Preview = ({ active }: { active: boolean }) => {
             base={history}
             mismatch={mismatch}
             focusRequest={focusRequest}
-            ruleDiffs={ruleDiffs?.[i]}
+            ruleDiffs={ruleDiffs(i)}
             otherExperiments={comparing ? panes[1 - i]?.experiments : undefined}
             label={comparing ? paneLabel(i) : undefined}
             defaultRules={defaultRules}

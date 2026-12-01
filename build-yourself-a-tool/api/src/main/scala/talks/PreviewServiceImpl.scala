@@ -8,7 +8,7 @@ import talks.api.ItemId
 import talks.api.ListItemsOutput
 import talks.api.PreviewOutput
 import talks.api.PreviewService
-import talks.api.Rule
+import talks.api.RuleSet
 import talks.api.UnknownItem
 
 object PreviewServiceImpl {
@@ -25,7 +25,7 @@ object PreviewServiceImpl {
       def listItems(): IO[ListItemsOutput] = items.getAll.map(ListItemsOutput(_))
 
       def preview(
-        rules: List[Rule],
+        rules: RuleSet,
         seed: Long,
         count: Int,
         history: List[ItemId],

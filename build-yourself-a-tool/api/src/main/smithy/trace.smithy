@@ -8,14 +8,19 @@ structure GenerationStep {
 
     item: PlaylistItem
 
+    /// The rule sets tried for this position, in order: the ad rules (only after a talk), then the talk rules if no ad was picked.
     @required
-    evaluation: Evaluation
+    evaluations: [Evaluation]
 
     @required
     durationNanos: Long
 }
 
 structure Evaluation {
+    /// Which rule set was evaluated.
+    @required
+    kind: ItemKind
+
     @required
     matching: [PlaylistItem]
 

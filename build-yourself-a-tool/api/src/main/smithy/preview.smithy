@@ -20,7 +20,7 @@ operation GetDefaultRules {
 
     output := {
         @required
-        rules: [Rule]
+        rules: RuleSet
     }
 }
 
@@ -39,7 +39,7 @@ operation ListItems {
 operation Preview {
     input := with [Experimental] {
         @required
-        rules: [Rule]
+        rules: RuleSet
 
         @required
         seed: Long
