@@ -22,7 +22,7 @@ import {
 } from './generated'
 import { ItemRow, itemTitle } from './ItemRow'
 
-const initialCount = 5
+const defaultLength = 10
 
 type PredicateKind = 'kind' | 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds'
 
@@ -707,13 +707,13 @@ const parseSeeds = (text: string): number[] | undefined => {
 
 type Call = { rules: RuleSet; experiments: Experiment[]; seed: number; count: number }
 
-// The calls made so far are fully described by their seeds: the first one is a Generate, the rest are One more.
-const callsFor = (seeds: number[], pane: Pane): Call[] =>
+// The calls made so far are fully described by their seeds: the first one is a Generate (of `length` items), the rest are One more.
+const callsFor = (seeds: number[], pane: Pane, length: number): Call[] =>
   seeds.map((seed, i) => ({
     rules: pane.rules ? enabledRuleSet(pane.rules) : { talks: [], ads: [] },
     experiments: pane.experiments,
     seed,
-    count: i === 0 ? initialCount : 1,
+    count: i === 0 ? length : 1,
   }))
 
 const parseParam = <A,>(params: URLSearchParams, name: string, schema: z.ZodType<A>): A | undefined => {
@@ -792,13 +792,14 @@ const readUrl = () => {
   return {
     seeds: params.get('seeds') ?? '',
     history: parseParam(params, 'history', z.array(ItemIdSchema)) ?? [],
+    length: parseParam(params, 'length', z.number().int().min(1)) ?? defaultLength,
     panes,
   }
 }
 
 // The URL holds the user-supplied inputs only. Results are reproduced from them: with seeds filled in, a link
 // regenerates the same items on load.
-const writeUrl = (panes: Pane[], seeds: string, history: ItemId[]) => {
+const writeUrl = (panes: Pane[], seeds: string, history: ItemId[], length: number) => {
   const params = new URLSearchParams()
   panes.forEach((pane, i) => {
     const prefix = paramPrefix(i)
@@ -814,6 +815,7 @@ const writeUrl = (panes: Pane[], seeds: string, history: ItemId[]) => {
   })
   if (seeds.trim() !== '') params.set('seeds', seeds.trim())
   if (history.length > 0) params.set('history', JSON.stringify(history))
+  if (length !== defaultLength) params.set('length', String(length))
   const url = `${window.location.pathname}?${params}`
   if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', url)
 }
@@ -1034,6 +1036,7 @@ export const Preview = ({ active }: { active: boolean }) => {
   )
   const [history, setHistory] = useState<ItemId[]>(initial.history)
   const [seedText, setSeedText] = useState(initial.seeds)
+  const [length, setLength] = useState(initial.length)
   // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
   const [callSeeds, setCallSeeds] = useState<number[]>([])
   const [crafting, setCrafting] = useState(false)
@@ -1062,8 +1065,8 @@ export const Preview = ({ active }: { active: boolean }) => {
   const allRulesLoaded = panes.every((pane) => pane.rules)
 
   useEffect(() => {
-    if (active && allRulesLoaded) writeUrl(panes, seedText, history)
-  }, [active, allRulesLoaded, panes, seedText, history])
+    if (active && allRulesLoaded) writeUrl(panes, seedText, history, length)
+  }, [active, allRulesLoaded, panes, seedText, history, length])
 
   const seeds = parseSeeds(seedText)
   const byId = new Map((items ?? []).map((item) => [item.id, item]))
@@ -1086,20 +1089,26 @@ export const Preview = ({ active }: { active: boolean }) => {
 
   // (Re)generate a pane's results from scratch: the given seeds' calls, made with the pane's own config.
   // Every input change goes through here, so results always reflect the inputs shown next to them.
-  const regenerate = (index: number, pane: Pane, seedsUsed: number[], fromHistory: ItemId[]): Promise<void> => {
+  const regenerate = (
+    index: number,
+    pane: Pane,
+    seedsUsed: number[],
+    fromHistory: ItemId[],
+    count: number = length,
+  ): Promise<void> => {
     if (seedsUsed.length === 0) return Promise.resolve()
     const token = ++requestCounter.current
     requests.current[index] = token
-    return replay(callsFor(seedsUsed, pane), fromHistory).then((entries) => {
+    return replay(callsFor(seedsUsed, pane, count), fromHistory).then((entries) => {
       if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
     })
   }
 
-  const regenerateAll = async (seedsUsed: number[], fromHistory: ItemId[], current: Pane[] = panes) => {
+  const regenerateAll = async (seedsUsed: number[], fromHistory: ItemId[], current: Pane[] = panes, count: number = length) => {
     setLoading(true)
     setError(undefined)
     try {
-      await Promise.all(current.map((pane, i) => regenerate(i, pane, seedsUsed, fromHistory)))
+      await Promise.all(current.map((pane, i) => regenerate(i, pane, seedsUsed, fromHistory, count)))
     } catch (e) {
       setError(describeError(e))
     } finally {
@@ -1139,7 +1148,7 @@ export const Preview = ({ active }: { active: boolean }) => {
           if (pane.entries.length === 0 || isExhausted(pane)) return
           const token = ++requestCounter.current
           requests.current[index] = token
-          const [call] = callsFor([seed], pane)
+          const [call] = callsFor([seed], pane, length)
           const entries = await execute({ ...call, count: 1 }, history, pane.entries)
           if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
         }),
@@ -1166,6 +1175,11 @@ export const Preview = ({ active }: { active: boolean }) => {
   const updateHistory = (next: ItemId[]) => {
     setHistory(next)
     regenerateAll(callSeeds, next)
+  }
+
+  const updateLength = (next: number) => {
+    setLength(next)
+    regenerateAll(callSeeds, history, panes, next)
   }
 
   const compare = () => {
@@ -1220,6 +1234,10 @@ export const Preview = ({ active }: { active: boolean }) => {
         </section>
       </div>
       <div className="toolbar">
+        <label className="length" title="How many items Generate produces">
+          Length
+          <input type="number" min={1} value={length} onChange={(e) => updateLength(positiveInt(e.target.value))} />
+        </label>
         <button onClick={generate} disabled={loading || !seeds || !allRulesLoaded}>
           Generate
         </button>

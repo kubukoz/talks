@@ -669,6 +669,17 @@ main:has(.compare.comparing) {
   margin-bottom: 16px;
 }
 
+.toolbar .length {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.toolbar .length input {
+  width: 4.5em;
+}
+
 .panes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
