@@ -16,6 +16,14 @@
   --matched-bg: #c9ecd1;
   --rejected-bg: #f8cdca;
   --predicate: #a21caf;
+  --diff-del-bg: #fbe3e1;
+  --diff-del-emph: #f0aba5;
+  --diff-add-bg: #dcf2e1;
+  --diff-add-emph: #9fd9ad;
+  --json-key: #0550ae;
+  --json-string: #0a6b5e;
+  --json-number: #8250df;
+  --json-literal: #cf222e;
   font-family: system-ui, sans-serif;
 }
 
@@ -37,6 +45,14 @@
     --matched-bg: #1c3a25;
     --rejected-bg: #45201e;
     --predicate: #e879f9;
+    --diff-del-bg: #3a1d1c;
+    --diff-del-emph: #72302b;
+    --diff-add-bg: #19321f;
+    --diff-add-emph: #2d6a3c;
+    --json-key: #79c0ff;
+    --json-string: #7ee0c8;
+    --json-number: #d2a8ff;
+    --json-literal: #ff7b72;
   }
 }
 
@@ -57,6 +73,14 @@
   --matched-bg: #1c3a25;
   --rejected-bg: #45201e;
   --predicate: #e879f9;
+  --diff-del-bg: #3a1d1c;
+  --diff-del-emph: #72302b;
+  --diff-add-bg: #19321f;
+  --diff-add-emph: #2d6a3c;
+  --json-key: #79c0ff;
+  --json-string: #7ee0c8;
+  --json-number: #d2a8ff;
+  --json-literal: #ff7b72;
 }
 
 :root[data-theme='light'] {
@@ -860,15 +884,6 @@ main:has(.compare.comparing) {
   font-weight: 500;
 }
 
-.mismatch-summary pre {
-  margin: 0;
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 200px;
-  overflow-y: auto;
-}
-
 .step.mismatch .card {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -877,4 +892,56 @@ main:has(.compare.comparing) {
 
 .trace tr.mismatch td {
   background: var(--rejected-bg);
+}
+
+.diff {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.diff .line {
+  padding: 0 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff .line.del {
+  background: var(--diff-del-bg);
+}
+
+.diff .line.add {
+  background: var(--diff-add-bg);
+}
+
+.diff .line.del .emph {
+  background: var(--diff-del-emph);
+  border-radius: 2px;
+}
+
+.diff .line.add .emph {
+  background: var(--diff-add-emph);
+  border-radius: 2px;
+}
+
+.diff .json-key {
+  color: var(--json-key);
+}
+
+.diff .json-string {
+  color: var(--json-string);
+}
+
+.diff .json-number {
+  color: var(--json-number);
+}
+
+.diff .json-literal {
+  color: var(--json-literal);
+}
+
+.diff .json-punct {
+  color: var(--muted);
 }

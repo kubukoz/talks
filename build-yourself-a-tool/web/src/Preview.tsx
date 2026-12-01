@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { previewApi } from './api'
 import { CraftHistory } from './CraftHistory'
+import { DiffCells } from './Diff'
 import {
   RuleSchema,
   UnexpectedResponseError,
@@ -315,7 +316,7 @@ const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
 
 type MismatchLocation = { position: number; ruleIndex: number | undefined }
 
-type Diff = { what: string; a: string; b: string }
+type Diff = { what: string; a: string; b: string; json: boolean }
 
 type Mismatch = MismatchLocation & { ruleA: Rule | undefined; ruleB: Rule | undefined; diffs: Diff[] }
 
@@ -335,7 +336,7 @@ const evaluationFields: [string, (evaluation: RuleEvaluation) => string][] = [
 const diffsOf = <A,>(a: A, b: A, fields: [string, (value: A) => string][]): Diff[] =>
   fields.flatMap(([what, show]) => {
     const [va, vb] = [show(a), show(b)]
-    return va === vb ? [] : [{ what, a: va, b: vb }]
+    return va === vb ? [] : [{ what, a: va, b: vb, json: what === 'context' }]
   })
 
 const absent = (step: GenerationStep | undefined) => (step ? 'evaluated' : 'not evaluated (sequence ended)')
@@ -346,13 +347,13 @@ const firstMismatch = (a: Entry[], b: Entry[]): Mismatch | undefined => {
     const [sa, sb] = [a[k]?.step, b[k]?.step]
     if (!sa || !sb) {
       const position = (sa ?? sb)!.position
-      return { position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs: [{ what: 'step', a: absent(sa), b: absent(sb) }] }
+      return { position, ruleIndex: undefined, ruleA: undefined, ruleB: undefined, diffs: [{ what: 'step', a: absent(sa), b: absent(sb), json: false }] }
     }
     const [ea, eb] = [sa.evaluation.rules, sb.evaluation.rules]
     for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
       const [ra, rb] = [ea[i], eb[i]]
       const location = { position: sa.position, ruleIndex: i, ruleA: ra?.rule, ruleB: rb?.rule }
-      if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule' }] }
+      if (!ra || !rb) return { ...location, diffs: [{ what: 'rule', a: ra ? 'evaluated' : 'no rule', b: rb ? 'evaluated' : 'no rule', json: false }] }
       const diffs = diffsOf(ra, rb, evaluationFields)
       if (diffs.length > 0) return { ...location, diffs }
     }
@@ -428,12 +429,7 @@ const MismatchView = ({
           {diffs.map((diff) => (
             <tr key={diff.what}>
               <th>{diff.what}</th>
-              <td>
-                <pre>{diff.a || '(empty)'}</pre>
-              </td>
-              <td>
-                <pre>{diff.b || '(empty)'}</pre>
-              </td>
+              <DiffCells a={diff.a} b={diff.b} json={diff.json} />
             </tr>
           ))}
         </tbody>
