@@ -144,8 +144,12 @@ const RuleEditor = ({
   onMoveDown,
   onHover,
   hovered,
+  enabled,
+  onToggle,
 }: {
   rule: Rule
+  enabled: boolean
+  onToggle: (enabled: boolean) => void
   onChange: (rule: Rule) => void
   onRemove: () => void
   onMoveUp?: () => void
@@ -153,8 +157,20 @@ const RuleEditor = ({
   onHover: (rule: Rule | undefined) => void
   hovered: boolean
 }) => (
-  <li className={`rule ${hovered ? 'hovered' : ''}`} onMouseEnter={() => onHover(rule)} onMouseLeave={() => onHover(undefined)}>
+  <li
+    className={`rule ${hovered ? 'hovered' : ''} ${enabled ? '' : 'disabled'}`}
+    onMouseEnter={() => onHover(rule)}
+    onMouseLeave={() => onHover(undefined)}
+  >
     <div className="row">
+      <input
+        type="checkbox"
+        className="toggle"
+        checked={enabled}
+        onChange={(e) => onToggle(e.target.checked)}
+        title={enabled ? 'Disable rule' : 'Enable rule'}
+        aria-label="Enabled"
+      />
       <select value={ruleKind(rule)} onChange={(e) => onChange(newRule(e.target.value as RuleKind, isSkippable(rule)))}>
         {(Object.keys(ruleKinds) as RuleKind[]).map((kind) => (
           <option key={kind} value={kind}>
@@ -392,22 +408,62 @@ const parseParam = <A,>(params: URLSearchParams, name: string, schema: z.ZodType
   }
 }
 
+type RuleEntry = { rule: Rule; enabled: boolean }
+
+const toEntries = (rules: Rule[], disabled: number[] = []): RuleEntry[] =>
+  rules.map((rule, i) => ({ rule, enabled: !disabled.includes(i) }))
+
+const enabledRules = (entries: RuleEntry[]) => entries.filter((entry) => entry.enabled).map((entry) => entry.rule)
+
+type Pane = {
+  rules: RuleEntry[] | undefined
+  calls: Call[]
+  entries: Entry[]
+}
+
+const emptyPane = (rules: RuleEntry[] | undefined): Pane => ({ rules, calls: [], entries: [] })
+
+const maxPanes = 2
+
+const paramPrefix = (index: number) => (index === 0 ? '' : 'compare-')
+
+const paneLabel = (index: number) => String.fromCharCode('A'.charCodeAt(0) + index)
+
+type UrlPane = { rules: RuleEntry[] | undefined; sequence: Sequence | undefined }
+
 const readUrl = () => {
   const params = new URLSearchParams(window.location.search)
+  const readPane = (index: number): UrlPane => {
+    const prefix = paramPrefix(index)
+    const rules = parseParam(params, `${prefix}rules`, z.array(RuleSchema))
+    const disabled = parseParam(params, `${prefix}disabled`, z.array(z.number().int())) ?? []
+    return {
+      rules: rules && toEntries(rules, disabled),
+      sequence: parseParam(params, `${prefix}sequence`, SequenceSchema),
+    }
+  }
+  const panes = [readPane(0)]
+  if (params.has(`${paramPrefix(1)}rules`)) panes.push(readPane(1))
   return {
-    rules: parseParam(params, 'rules', z.array(RuleSchema)),
     seeds: params.get('seeds') ?? '',
     history: parseParam(params, 'history', z.array(TalkIdSchema)) ?? [],
-    sequence: parseParam(params, 'sequence', SequenceSchema),
+    panes,
   }
 }
 
-const writeUrl = (rules: Rule[], seeds: string, history: TalkId[], sequence: Sequence | undefined) => {
+const writeUrl = (panes: Pane[], seeds: string, history: TalkId[], frozen: Sequence[] | undefined) => {
   const params = new URLSearchParams()
-  params.set('rules', JSON.stringify(rules))
+  panes.forEach((pane, i) => {
+    const prefix = paramPrefix(i)
+    const entries = pane.rules ?? []
+    params.set(`${prefix}rules`, JSON.stringify(entries.map((entry) => entry.rule)))
+    const disabled = entries.flatMap((entry, j) => (entry.enabled ? [] : [j]))
+    if (disabled.length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
+    const sequence = frozen?.[i]
+    if (sequence) params.set(`${prefix}sequence`, JSON.stringify(sequence))
+  })
   if (seeds.trim() !== '') params.set('seeds', seeds.trim())
   if (history.length > 0) params.set('history', JSON.stringify(history))
-  if (sequence) params.set('sequence', JSON.stringify(sequence))
   const url = `${window.location.pathname}?${params}`
   if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', url)
 }
@@ -429,96 +485,39 @@ const describeError = (error: unknown) =>
       ? error.message
       : String(error)
 
-export const Preview = ({ active }: { active: boolean }) => {
-  const [initial] = useState(readUrl)
-  const [defaultRules, setDefaultRules] = useState<Rule[]>()
-  const [talks, setTalks] = useState<Talk[]>()
-  const [rules, setRules] = useState<Rule[] | undefined>(initial.rules)
-  const [seedText, setSeedText] = useState(initial.seeds)
-  const [history, setHistory] = useState<TalkId[]>(initial.history)
-  const [crafting, setCrafting] = useState(false)
-  const [base, setBase] = useState<TalkId[]>(initial.sequence?.history ?? [])
-  const [calls, setCalls] = useState<Call[]>([])
-  const [frozen, setFrozen] = useState<Sequence | undefined>(initial.sequence)
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string>()
-  const [hoveredRule, setHoveredRule] = useState<Rule>()
+const isExhausted = (pane: Pane) => pane.entries.length > 0 && !pane.entries[pane.entries.length - 1].step.talk
 
-  useEffect(() => {
-    let active = true
-    Promise.all([previewApi.getDefaultRules({}), previewApi.listTalks({})])
-      .then(([{ rules }, { talks }]) => {
-        if (active) {
-          setDefaultRules(rules)
-          setRules((current) => current ?? rules)
-          setTalks(talks)
-        }
-      })
-      .catch((e) => active && setError(describeError(e)))
-    return () => {
-      active = false
-    }
-  }, [])
+const PaneView = ({
+  pane,
+  label,
+  defaultRules,
+  byId,
+  hoveredRule,
+  onHover,
+  onChange,
+  onRemove,
+  onSeed,
+  base,
+}: {
+  base: TalkId[]
+  pane: Pane
+  label: string | undefined
+  defaultRules: Rule[] | undefined
+  byId: Map<TalkId, Talk>
+  hoveredRule: Rule | undefined
+  onHover: (rule: Rule | undefined) => void
+  onChange: (pane: Pane) => void
+  onRemove: (() => void) | undefined
+  onSeed: (seed: number) => void
+}) => {
+  const { entries } = pane
+  const rules = pane.rules ?? []
+  const setRules = (next: RuleEntry[]) => onChange({ ...pane, rules: next })
 
-  useEffect(() => {
-    const sequence = initial.sequence
-    if (!sequence) return
-    let active = true
-    setLoading(true)
-    replay(sequence)
-      .then((entries) => {
-        if (active) {
-          setEntries(entries)
-          setCalls(sequence.calls)
-        }
-      })
-      .catch((e) => active && setError(describeError(e)))
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
-    }
-  }, [initial])
-
-  useEffect(() => {
-    if (active && rules) writeUrl(rules, seedText, history, frozen)
-  }, [active, rules, seedText, history, frozen])
-
-  const seeds = parseSeeds(seedText)
-  const exhausted = entries.length > 0 && !entries[entries.length - 1].step.talk
-  const byId = new Map((talks ?? []).map((talk) => [talk.id, talk]))
-
-  const run = async (count: number, nextBase: TalkId[], previousEntries: Entry[], previousCalls: Call[]) => {
-    if (!rules || !seeds) return
-    const seed = seeds.length === 0 ? randomSeed() : seeds[Math.min(previousCalls.length, seeds.length - 1)]
-    const call = { rules, seed, count }
-    setLoading(true)
-    setError(undefined)
-    setFrozen(undefined)
-    try {
-      const next = await execute(call, nextBase, previousEntries)
-      setBase(nextBase)
-      setEntries(next)
-      setCalls([...previousCalls, call])
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const freeze = () => {
-    setFrozen({ history: base, calls })
-    setHistory(base)
-    setSeedText(calls.map((call) => call.seed).join(', '))
-  }
-
-  const currentRules = rules ?? []
-
-  const updateRule = (index: number, rule: Rule) => setRules(currentRules.map((r, i) => (i === index ? rule : r)))
+  const updateRule = (index: number, entry: RuleEntry) => setRules(rules.map((r, i) => (i === index ? entry : r)))
 
   const moveRule = (from: number, to: number) => {
-    const next = [...currentRules]
+    const next = [...rules]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved)
     setRules(next)
@@ -527,66 +526,43 @@ export const Preview = ({ active }: { active: boolean }) => {
   return (
     <div className="preview">
       <aside className="panel">
+        {label && (
+          <div className="pane-header">
+            <h2>Config {label}</h2>
+            {onRemove && (
+              <button className="icon" onClick={onRemove} aria-label={`Remove config ${label}`}>
+                ✕
+              </button>
+            )}
+          </div>
+        )}
         <h2>Rules</h2>
         <ol className="rules">
-          {currentRules.map((rule, i) => (
+          {rules.map(({ rule, enabled }, i) => (
             <RuleEditor
               key={i}
               rule={rule}
-              onChange={(next) => updateRule(i, next)}
-              onRemove={() => setRules(currentRules.filter((_, j) => j !== i))}
+              enabled={enabled}
+              onToggle={(next) => updateRule(i, { rule, enabled: next })}
+              onChange={(next) => updateRule(i, { rule: next, enabled })}
+              onRemove={() => setRules(rules.filter((_, j) => j !== i))}
               onMoveUp={i > 0 ? () => moveRule(i, i - 1) : undefined}
-              onMoveDown={i < currentRules.length - 1 ? () => moveRule(i, i + 1) : undefined}
-              onHover={setHoveredRule}
+              onMoveDown={i < rules.length - 1 ? () => moveRule(i, i + 1) : undefined}
+              onHover={onHover}
               hovered={isHovered(rule, hoveredRule)}
             />
           ))}
         </ol>
         <div className="actions">
-          <button className="secondary" onClick={() => setRules([...currentRules, newRule('require', false)])}>
+          <button className="secondary" onClick={() => setRules([...rules, { rule: newRule('require', false), enabled: true }])}>
             Add rule
           </button>
-          <button className="secondary" onClick={() => defaultRules && setRules(defaultRules)} disabled={!defaultRules}>
+          <button className="secondary" onClick={() => defaultRules && setRules(toEntries(defaultRules))} disabled={!defaultRules}>
             Reset to defaults
           </button>
         </div>
-        <h2>History</h2>
-        {history.length === 0 ? (
-          <p className="hint">Empty. Generated talks start at position 1.</p>
-        ) : (
-          <ol className="history-list">
-            {history.map((id, i) => (
-              <li key={i}>{byId.get(id)?.title ?? id}</li>
-            ))}
-          </ol>
-        )}
-        <div className="actions">
-          <button className="secondary" onClick={() => setCrafting(true)} disabled={!talks}>
-            Craft history
-          </button>
-          <button className="secondary" onClick={() => setHistory([])} disabled={history.length === 0}>
-            Clear
-          </button>
-        </div>
-        <h2>Seeds</h2>
-        <div className="seeds">
-          <input
-            className={seeds ? '' : 'invalid'}
-            placeholder="Random for each call"
-            value={seedText}
-            onChange={(e) => setSeedText(e.target.value)}
-          />
-          <button className="secondary" onClick={() => setSeedText('')} disabled={seedText === ''}>
-            Clear
-          </button>
-        </div>
-        <p className="hint">One per call, comma-separated. The last one repeats.</p>
       </aside>
       <div className="results">
-        <button onClick={() => run(initialCount, history, [], [])} disabled={loading || !seeds || !rules}>
-          Generate
-        </button>
-        {error && <p className="error">{error}</p>}
         {base.length > 0 && entries.length > 0 && (
           <ol className="talks injected">
             {base.map((id, i) => {
@@ -597,29 +573,208 @@ export const Preview = ({ active }: { active: boolean }) => {
         )}
         <ol className="talks">
           {entries.map((entry, i) => (
-            <StepView
-              key={i}
-              entry={entry}
-              hoveredRule={hoveredRule}
-              onHover={setHoveredRule}
-              onSeed={(seed) => setSeedText(String(seed))}
-            />
+            <StepView key={i} entry={entry} hoveredRule={hoveredRule} onHover={onHover} onSeed={onSeed} />
           ))}
         </ol>
-        {entries.length > 0 && (
-          <div className="actions">
-            {exhausted ? (
-              <p className="meta">No talk matched, so the sequence ends here.</p>
-            ) : (
-              <button onClick={() => run(1, base, entries, calls)} disabled={loading || !seeds}>
-                {loading ? 'Loading...' : 'One more'}
-              </button>
-            )}
-            <button className="secondary" onClick={freeze} disabled={loading || frozen !== undefined}>
-              {frozen ? 'Frozen in URL' : 'Freeze'}
+        {isExhausted(pane) && <p className="meta">No talk matched, so the sequence ends here.</p>}
+      </div>
+    </div>
+  )
+}
+
+export const Preview = ({ active }: { active: boolean }) => {
+  const [initial] = useState(readUrl)
+  const [defaultRules, setDefaultRules] = useState<Rule[]>()
+  const [talks, setTalks] = useState<Talk[]>()
+  const [panes, setPanes] = useState<Pane[]>(() =>
+    initial.panes.map(({ rules }) => emptyPane(rules)),
+  )
+  const [history, setHistory] = useState<TalkId[]>(initial.history)
+  // The history the current results were generated from. Shared by all panes.
+  const [base, setBase] = useState<TalkId[]>(initial.panes[0].sequence?.history ?? [])
+  const [seedText, setSeedText] = useState(initial.seeds)
+  // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
+  const [callSeeds, setCallSeeds] = useState<number[]>([])
+  const [crafting, setCrafting] = useState(false)
+  const [frozen, setFrozen] = useState<Sequence[] | undefined>(() =>
+    initial.panes.every((pane) => pane.sequence) ? initial.panes.map((pane) => pane.sequence!) : undefined,
+  )
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string>()
+  const [hoveredRule, setHoveredRule] = useState<Rule>()
+
+  useEffect(() => {
+    let active = true
+    Promise.all([previewApi.getDefaultRules({}), previewApi.listTalks({})])
+      .then(([{ rules }, { talks }]) => {
+        if (active) {
+          setDefaultRules(rules)
+          setPanes((current) => current.map((pane) => ({ ...pane, rules: pane.rules ?? toEntries(rules) })))
+          setTalks(talks)
+        }
+      })
+      .catch((e) => active && setError(describeError(e)))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const sequences = initial.panes.map((pane) => pane.sequence)
+    if (sequences.every((sequence) => !sequence)) return
+    let active = true
+    setLoading(true)
+    Promise.all(sequences.map((sequence) => (sequence ? replay(sequence) : Promise.resolve(undefined))))
+      .then((results) => {
+        if (!active) return
+        setPanes((current) =>
+          current.map((pane, i) => {
+            const sequence = sequences[i]
+            const entries = results[i]
+            return sequence && entries ? { ...pane, entries, calls: sequence.calls } : pane
+          }),
+        )
+        const longest = sequences.reduce<Call[]>((acc, s) => (s && s.calls.length > acc.length ? s.calls : acc), [])
+        setCallSeeds(longest.map((call) => call.seed))
+      })
+      .catch((e) => active && setError(describeError(e)))
+      .finally(() => active && setLoading(false))
+    return () => {
+      active = false
+    }
+  }, [initial])
+
+  const allRulesLoaded = panes.every((pane) => pane.rules)
+
+  useEffect(() => {
+    if (active && allRulesLoaded) writeUrl(panes, seedText, history, frozen)
+  }, [active, allRulesLoaded, panes, seedText, history, frozen])
+
+  const seeds = parseSeeds(seedText)
+  const byId = new Map((talks ?? []).map((talk) => [talk.id, talk]))
+  const generated = panes.some((pane) => pane.entries.length > 0)
+  const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
+  const comparing = panes.length > 1
+
+  const run = async (count: number, fresh: boolean) => {
+    if (!seeds || !allRulesLoaded) return
+    const index = fresh ? 0 : callSeeds.length
+    const seed = seeds.length === 0 ? randomSeed() : seeds[Math.min(index, seeds.length - 1)]
+    setLoading(true)
+    setError(undefined)
+    setFrozen(undefined)
+    const nextBase = fresh ? history : base
+    try {
+      const results = await Promise.all(
+        panes.map(async (pane) => {
+          const start = fresh ? { ...pane, calls: [], entries: [] } : pane
+          if (!fresh && (start.entries.length === 0 || isExhausted(start))) return undefined
+          const call = { rules: enabledRules(start.rules ?? []), seed, count }
+          const entries = await execute(call, nextBase, start.entries)
+          return { calls: [...start.calls, call], entries }
+        }),
+      )
+      setPanes((current) => current.map((pane, i) => (results[i] ? { ...pane, ...results[i] } : pane)))
+      setBase(nextBase)
+      setCallSeeds(fresh ? [seed] : [...callSeeds, seed])
+    } catch (e) {
+      setError(describeError(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const freeze = () => {
+    setFrozen(panes.map((pane) => ({ history: base, calls: pane.calls })))
+    setHistory(base)
+    setSeedText(callSeeds.join(', '))
+  }
+
+  const updatePane = (index: number, pane: Pane) => setPanes((current) => current.map((p, i) => (i === index ? pane : p)))
+
+  const compare = () => {
+    setFrozen(undefined)
+    setPanes([...panes, { ...panes[panes.length - 1] }])
+  }
+
+  const removePane = (index: number) => {
+    setFrozen(undefined)
+    setPanes(panes.filter((_, i) => i !== index))
+  }
+
+  return (
+    <div className={`compare ${comparing ? 'comparing' : ''}`}>
+      <div className="shared">
+        <section>
+          <h2>Seeds</h2>
+          <div className="seeds">
+            <input
+              className={seeds ? '' : 'invalid'}
+              placeholder="Random for each call"
+              value={seedText}
+              onChange={(e) => setSeedText(e.target.value)}
+            />
+            <button className="secondary" onClick={() => setSeedText('')} disabled={seedText === ''}>
+              Clear
             </button>
           </div>
+          <p className="hint">One per call, comma-separated. The last one repeats.</p>
+        </section>
+        <section>
+          <h2>History</h2>
+          {history.length === 0 ? (
+            <p className="hint">Empty. Generated talks start at position 1.</p>
+          ) : (
+            <ol className="history-list">
+              {history.map((id, i) => (
+                <li key={i}>{byId.get(id)?.title ?? id}</li>
+              ))}
+            </ol>
+          )}
+          <div className="actions">
+            <button className="secondary" onClick={() => setCrafting(true)} disabled={!talks}>
+              Craft history
+            </button>
+            <button className="secondary" onClick={() => setHistory([])} disabled={history.length === 0}>
+              Clear
+            </button>
+          </div>
+        </section>
+      </div>
+      <div className="toolbar">
+        <button onClick={() => run(initialCount, true)} disabled={loading || !seeds || !allRulesLoaded}>
+          Generate
+        </button>
+        <button onClick={() => run(1, false)} disabled={loading || !seeds || !canContinue}>
+          {loading ? 'Loading...' : 'One more'}
+        </button>
+        <button className="secondary" onClick={freeze} disabled={loading || !generated || frozen !== undefined}>
+          {frozen ? 'Frozen in URL' : 'Freeze'}
+        </button>
+        <span className="spacer" />
+        {panes.length < maxPanes && (
+          <button className="secondary" onClick={compare} disabled={loading}>
+            Compare
+          </button>
         )}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="panes">
+        {panes.map((pane, i) => (
+          <PaneView
+            key={i}
+            pane={pane}
+            base={base}
+            label={comparing ? paneLabel(i) : undefined}
+            defaultRules={defaultRules}
+            byId={byId}
+            hoveredRule={hoveredRule}
+            onHover={setHoveredRule}
+            onChange={(next) => updatePane(i, next)}
+            onRemove={comparing && !loading ? () => removePane(i) : undefined}
+            onSeed={(seed) => setSeedText(String(seed))}
+          />
+        ))}
       </div>
       {crafting && talks && (
         <CraftHistory talks={talks} history={history} onSave={setHistory} onClose={() => setCrafting(false)} />
