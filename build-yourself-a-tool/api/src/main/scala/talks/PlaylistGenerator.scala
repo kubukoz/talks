@@ -53,8 +53,8 @@ object PlaylistGenerator {
           : IO[(Evaluation, Option[PlaylistItem])] = {
           val (rules, pool) =
             kind match {
-              case ItemKind.TALK => (config.talk, talks)
-              case ItemKind.AD   => (config.ad, ads)
+              case ItemKind.TALK => (config.talks, talks)
+              case ItemKind.AD   => (config.ads, ads)
             }
 
           engine.evaluate(kind, rules, pool, history, experiments).flatMap { evaluation =>

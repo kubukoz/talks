@@ -407,6 +407,9 @@ const itemKinds = ItemKindSchema.options
 
 const ruleSetLabels: Record<ItemKind, string> = { talk: 'Talk rules', ad: 'Ad rules' }
 
+// Where each kind's rules live in a RuleSet (and in the URL).
+const ruleSetKeys: Record<ItemKind, keyof RuleSet> = { talk: 'talks', ad: 'ads' }
+
 // A rule is identified by its content within its rule set: the same rule can appear in both sets.
 type Hovered = { kind: ItemKind; rule: Rule }
 
@@ -707,7 +710,7 @@ type Call = { rules: RuleSet; experiments: Experiment[]; seed: number; count: nu
 // The calls made so far are fully described by their seeds: the first one is a Generate, the rest are One more.
 const callsFor = (seeds: number[], pane: Pane): Call[] =>
   seeds.map((seed, i) => ({
-    rules: pane.rules ? enabledRuleSet(pane.rules) : { talk: [], ad: [] },
+    rules: pane.rules ? enabledRuleSet(pane.rules) : { talks: [], ads: [] },
     experiments: pane.experiments,
     seed,
     count: i === 0 ? initialCount : 1,
@@ -733,14 +736,22 @@ const enabledRules = (entries: RuleEntry[]) => entries.filter((entry) => entry.e
 
 type Rules = Record<ItemKind, RuleEntry[]>
 
-type Disabled = Partial<Record<ItemKind, number[]>>
+type Disabled = Partial<Record<keyof RuleSet, number[]>>
 
 const toRules = (set: RuleSet, disabled: Disabled = {}): Rules => ({
-  talk: toEntries(set.talk, disabled.talk),
-  ad: toEntries(set.ad, disabled.ad),
+  talk: toEntries(set.talks, disabled.talks),
+  ad: toEntries(set.ads, disabled.ads),
 })
 
-const enabledRuleSet = (rules: Rules): RuleSet => ({ talk: enabledRules(rules.talk), ad: enabledRules(rules.ad) })
+const ruleSetOf = (rules: Rules, pick: (entries: RuleEntry[]) => Rule[]): RuleSet => ({
+  talks: pick(rules.talk),
+  ads: pick(rules.ad),
+})
+
+const enabledRuleSet = (rules: Rules) => ruleSetOf(rules, enabledRules)
+
+// Disabled rules included: the URL keeps them, with their indices listed separately.
+const fullRuleSet = (rules: Rules) => ruleSetOf(rules, (entries) => entries.map((entry) => entry.rule))
 
 type Pane = {
   rules: Rules | undefined
@@ -770,7 +781,7 @@ const readUrl = () => {
     const prefix = paramPrefix(index)
     const rules = parseParam(params, `${prefix}rules`, RuleSetSchema)
     const indices = z.array(z.number().int()).optional()
-    const disabled = parseParam(params, `${prefix}disabled`, z.object({ talk: indices, ad: indices })) ?? {}
+    const disabled = parseParam(params, `${prefix}disabled`, z.object({ talks: indices, ads: indices })) ?? {}
     return {
       rules: rules && toRules(rules, disabled),
       experiments: parseParam(params, `${prefix}experiments`, z.array(ExperimentSchema)) ?? [],
@@ -792,11 +803,11 @@ const writeUrl = (panes: Pane[], seeds: string, history: ItemId[]) => {
   panes.forEach((pane, i) => {
     const prefix = paramPrefix(i)
     const rules = pane.rules ?? { talk: [], ad: [] }
-    params.set(`${prefix}rules`, JSON.stringify({ talk: rules.talk.map((e) => e.rule), ad: rules.ad.map((e) => e.rule) }))
+    params.set(`${prefix}rules`, JSON.stringify(fullRuleSet(rules)))
     const disabled: Disabled = {}
     for (const kind of itemKinds) {
       const indices = rules[kind].flatMap((entry, j) => (entry.enabled ? [] : [j]))
-      if (indices.length > 0) disabled[kind] = indices
+      if (indices.length > 0) disabled[ruleSetKeys[kind]] = indices
     }
     if (Object.keys(disabled).length > 0) params.set(`${prefix}disabled`, JSON.stringify(disabled))
     if (pane.experiments.length > 0) params.set(`${prefix}experiments`, JSON.stringify(pane.experiments))
@@ -950,7 +961,7 @@ const PaneView = ({
             key={kind}
             kind={kind}
             rules={rules[kind]}
-            defaults={defaultRules?.[kind]}
+            defaults={defaultRules?.[ruleSetKeys[kind]]}
             diffs={ruleDiffs?.[kind]}
             hoveredRule={hoveredRule}
             onHover={onHover}

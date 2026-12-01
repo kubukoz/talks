@@ -20,13 +20,13 @@ object Main extends IOApp.Simple {
       given ItemRepository <- ItemRepository.resources.toResource
       given RuleRepository = RuleRepository.const(
         RuleSet(
-          talk = List(
+          talks = List(
             Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
             Rule.NoRepeats(),
             Rule.Spacing(2, ItemPredicate.hasTag("ai")),
             Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
           ),
-          ad = List(
+          ads = List(
             Rule.NoRepeats(),
             Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), offset = Some(5)),
           ),

@@ -15,10 +15,10 @@ union Rule {
 /// otherwise the talk rules pick a talk, and if they can't, the playlist ends.
 structure RuleSet {
     @required
-    talk: Rules
+    talks: Rules
 
     @required
-    ad: Rules
+    ads: Rules
 }
 
 list Rules {
