@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { previewApi } from './api'
 import { CraftHistory } from './CraftHistory'
@@ -656,6 +656,31 @@ export const Preview = ({ active }: { active: boolean }) => {
   const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
   const comparing = panes.length > 1
 
+  // Latest regeneration request per pane, so results of stale requests (e.g. while typing) are dropped.
+  const regenerations = useRef<number[]>([])
+  const regenerationCounter = useRef(0)
+  const cancelRegenerations = () => {
+    regenerations.current = []
+  }
+
+  // While frozen, replay the pane's frozen sequence (same history, seeds and counts) with its new rules.
+  const regenerate = (index: number, pane: Pane) => {
+    const sequence = frozen?.[index]
+    if (!sequence) return
+    const rules = enabledRules(pane.rules ?? [])
+    const next = { history: sequence.history, calls: sequence.calls.map((call) => ({ ...call, rules })) }
+    const token = ++regenerationCounter.current
+    regenerations.current[index] = token
+    setError(undefined)
+    replay(next)
+      .then((entries) => {
+        if (regenerations.current[index] !== token) return
+        setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries, calls: next.calls } : p)))
+        setFrozen((current) => current?.map((s, i) => (i === index ? next : s)))
+      })
+      .catch((e) => regenerations.current[index] === token && setError(describeError(e)))
+  }
+
   const run = async (count: number, fresh: boolean) => {
     if (!seeds || !allRulesLoaded) return
     const index = fresh ? 0 : callSeeds.length
@@ -663,6 +688,7 @@ export const Preview = ({ active }: { active: boolean }) => {
     setLoading(true)
     setError(undefined)
     setFrozen(undefined)
+    cancelRegenerations()
     const nextBase = fresh ? history : base
     try {
       const results = await Promise.all(
@@ -690,14 +716,19 @@ export const Preview = ({ active }: { active: boolean }) => {
     setSeedText(callSeeds.join(', '))
   }
 
-  const updatePane = (index: number, pane: Pane) => setPanes((current) => current.map((p, i) => (i === index ? pane : p)))
+  const updatePane = (index: number, pane: Pane) => {
+    setPanes((current) => current.map((p, i) => (i === index ? pane : p)))
+    if (pane.rules !== panes[index]?.rules) regenerate(index, pane)
+  }
 
   const compare = () => {
+    cancelRegenerations()
     setFrozen(undefined)
     setPanes([...panes, { ...panes[panes.length - 1] }])
   }
 
   const removePane = (index: number) => {
+    cancelRegenerations()
     setFrozen(undefined)
     setPanes(panes.filter((_, i) => i !== index))
   }
