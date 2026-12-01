@@ -1,20 +1,21 @@
 :root {
   color-scheme: light dark;
-  --bg: #f7f7f5;
-  --fg: #1c1c1c;
-  --muted: #6b6b6b;
+  --bg: #e8e8e3;
+  --fg: #111111;
+  --muted: #4d4d4d;
   --card: #ffffff;
-  --chip: #ececea;
-  --border: #dcdcd8;
-  --accent: #d9363e;
-  --applied-bg: #e3f3e6;
-  --applied-fg: #1f6b35;
-  --skipped-bg: #fbeed3;
-  --skipped-fg: #8a5a00;
-  --error: #b3261e;
-  --matched-bg: #dff3e3;
-  --rejected-bg: #fbe0de;
-  --predicate: #c026d3;
+  --chip: #dcdcd6;
+  --border: #b8b8b1;
+  --card-edge: 0 0 0 1px #c9c9c2, 0 1px 3px rgba(0, 0, 0, 0.08);
+  --accent: #c8242c;
+  --applied-bg: #cdebd4;
+  --applied-fg: #165a2a;
+  --skipped-bg: #f7e0b0;
+  --skipped-fg: #6e4700;
+  --error: #a1160f;
+  --matched-bg: #c9ecd1;
+  --rejected-bg: #f8cdca;
+  --predicate: #a21caf;
   font-family: system-ui, sans-serif;
 }
 
@@ -27,6 +28,7 @@
     --card: #1e1e1e;
     --chip: #2c2c2c;
     --border: #3a3a3a;
+    --card-edge: none;
     --applied-bg: #1d3524;
     --applied-fg: #8fd6a2;
     --skipped-bg: #3b2f14;
@@ -46,6 +48,7 @@
   --card: #1e1e1e;
   --chip: #2c2c2c;
   --border: #3a3a3a;
+  --card-edge: none;
   --applied-bg: #1d3524;
   --applied-fg: #8fd6a2;
   --skipped-bg: #3b2f14;
@@ -97,6 +100,7 @@ h2 {
   padding: 12px;
   background: var(--card);
   border-radius: 10px;
+  box-shadow: var(--card-edge);
 }
 
 .talk.none {
@@ -262,6 +266,7 @@ input.invalid {
 .rule {
   background: var(--card);
   border-radius: 10px;
+  box-shadow: var(--card-edge);
   padding: 10px;
   display: grid;
   gap: 8px;
@@ -601,6 +606,7 @@ main:has(.compare.comparing) {
   min-height: 0;
   background: var(--card);
   border-radius: 10px;
+  box-shadow: var(--card-edge);
   padding: 8px;
 }
 
