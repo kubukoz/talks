@@ -156,6 +156,43 @@ object RuleEngine {
 
       case Rule.Requirement(predicate, _) => expect(predicate, true)
 
+      case Rule.Every(n, predicate, _) =>
+        val slot = position % n == 0
+        val (matching, other) = candidates.partition(satisfies(predicate, _))
+
+        val (kept, rejected, message) =
+          if (!slot)
+            (
+              other,
+              matching,
+              s"Position $position is not a slot, so it needs an item that ${describe(predicate, false)}",
+            )
+          else if (other.isEmpty)
+            // A matching item only ever takes the place of another one, so with nothing to replace, nothing is picked.
+            (
+              Nil,
+              matching,
+              s"Position $position is a slot, but nothing is left for a matching item to replace",
+            )
+          else if (matching.isEmpty)
+            (
+              other,
+              Nil,
+              s"Position $position is a slot, but no item ${describe(predicate, true)}, so another one takes it",
+            )
+          else
+            (
+              matching,
+              other,
+              s"Position $position is a slot, so it needs an item that ${describe(predicate, true)}",
+            )
+
+        context(
+          "slot" -> Document.DBoolean(slot),
+          "satisfyingCandidates" -> number(matching.size),
+        ) *>
+          log(message).as((kept, rejected).some)
+
       case Rule.Spacing(n, predicate, _) =>
         history.lastIndexWhere(satisfies(predicate, _)) match {
           case -1 =>
@@ -187,6 +224,7 @@ object RuleEngine {
       case Rule.NoRepeats(_)              => None
       case Rule.Requirement(predicate, _) => Some(predicate)
       case Rule.Spacing(_, predicate, _)  => Some(predicate)
+      case Rule.Every(_, predicate, _)    => Some(predicate)
     }
 
   private def describe(predicate: ItemPredicate, positive: Boolean): String =

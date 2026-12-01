@@ -61,12 +61,13 @@ const describePredicate = (predicate: ItemPredicate) => {
   return `is at most ${predicate.maxDurationSeconds / 60} min`
 }
 
-type RuleKind = 'noRepeats' | 'require' | 'spacing'
+type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'every'
 
 const ruleKinds: Record<RuleKind, string> = {
   noRepeats: 'No repeats',
   require: 'Require',
   spacing: 'Spacing',
+  every: 'Every',
 }
 
 const ruleKind = (rule: Rule): RuleKind => Object.keys(rule)[0] as RuleKind
@@ -78,6 +79,10 @@ const describeRule = (rule: Rule) => {
     ) : 'require' in rule ? (
       <>
         Every item <span className="predicate">{describePredicate(rule.require.item)}</span>
+      </>
+    ) : 'every' in rule ? (
+      <>
+        Every {rule.every.n}th position: item that <span className="predicate">{describePredicate(rule.every.item)}</span>
       </>
     ) : (
       <>
@@ -93,14 +98,22 @@ const describeRule = (rule: Rule) => {
 }
 
 const isSkippable = (rule: Rule) =>
-  'noRepeats' in rule ? rule.noRepeats.skippable : 'require' in rule ? rule.require.skippable : rule.spacing.skippable
+  'noRepeats' in rule
+    ? rule.noRepeats.skippable
+    : 'require' in rule
+      ? rule.require.skippable
+      : 'every' in rule
+        ? rule.every.skippable
+        : rule.spacing.skippable
 
 const withSkippable = (rule: Rule, skippable: boolean): Rule =>
   'noRepeats' in rule
     ? { noRepeats: { ...rule.noRepeats, skippable } }
     : 'require' in rule
       ? { require: { ...rule.require, skippable } }
-      : { spacing: { ...rule.spacing, skippable } }
+      : 'every' in rule
+        ? { every: { ...rule.every, skippable } }
+        : { spacing: { ...rule.spacing, skippable } }
 
 const newRule = (kind: RuleKind, skippable: boolean): Rule => {
   switch (kind) {
@@ -110,6 +123,8 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
       return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
       return { spacing: { skippable, n: 3, item: { speakerCountry: 'PL' as CountryCode } } }
+    case 'every':
+      return { every: { skippable, n: 5, item: { kind: 'ad' } } }
   }
 }
 
@@ -125,6 +140,7 @@ const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
   if (a.enabled !== b.enabled) fields.push('enabled')
   if (isSkippable(a.rule) !== isSkippable(b.rule)) fields.push('skippable')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.n !== b.rule.spacing.n) fields.push('n')
+  if ('every' in a.rule && 'every' in b.rule && a.rule.every.n !== b.rule.every.n) fields.push('n')
   const [pa, pb] = [rulePredicate(a.rule), rulePredicate(b.rule)]
   if (pa && pb) {
     if (predicateKind(pa) !== predicateKind(pb)) fields.push('predicateKind', 'predicateValue')
@@ -305,6 +321,26 @@ const RuleEditor = ({
         />
       </>
     )}
+    {'every' in rule && (
+      <>
+        <div className="row">
+          <span className="label">Every</span>
+          <input
+            className={differs(diff, 'n')}
+            type="number"
+            min={1}
+            value={rule.every.n}
+            onChange={(e) => onChange({ every: { ...rule.every, n: positiveInt(e.target.value) } })}
+          />
+          <span className="hint">replaces every nth item, and appears nowhere else</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.every.item}
+          onChange={(item) => onChange({ every: { ...rule.every, item } })}
+          diff={diff}
+        />
+      </>
+    )}
   </li>
 )
 
@@ -391,7 +427,13 @@ const isHovered = (rule: Rule, hoveredRule: Rule | undefined) =>
   hoveredRule !== undefined && canonical(rule) === canonical(hoveredRule)
 
 const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
-  'require' in rule ? rule.require.item : 'spacing' in rule ? rule.spacing.item : undefined
+  'require' in rule
+    ? rule.require.item
+    : 'spacing' in rule
+      ? rule.spacing.item
+      : 'every' in rule
+        ? rule.every.item
+        : undefined
 
 const highlightFor = (step: GenerationStep, rule: Rule | undefined) => {
   if (!rule || !step.item) return { className: '' }

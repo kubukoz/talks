@@ -8,6 +8,7 @@ import org.http4s.server.Router
 import org.http4s.server.staticcontent.resourceServiceBuilder
 import smithy4s.http4s.SimpleRestJsonBuilder
 import talks.api.CountryCode
+import talks.api.ItemKind
 import talks.api.ItemPredicate
 import talks.api.Rule
 
@@ -22,6 +23,8 @@ object Main extends IOApp.Simple {
           Rule.NoRepeats(),
           Rule.Spacing(2, ItemPredicate.hasTag("ai")),
           Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
+          // Last, so it sees what the other rules left: an ad only takes a slot a talk could have filled.
+          Rule.Every(5, ItemPredicate.kind(ItemKind.AD)),
         )
       )
       given RecommendationRepository <- RecommendationRepository.inMemory.toResource
