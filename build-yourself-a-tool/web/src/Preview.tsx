@@ -107,16 +107,71 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
 
 const positiveInt = (value: string) => Math.max(1, Number(value) || 1)
 
+type RuleField = 'enabled' | 'skippable' | 'n' | 'predicateKind' | 'predicateValue'
+
+// How a rule in one compared config differs from its counterpart in the other.
+type RuleDiff = { unmatched: boolean; fields: RuleField[] }
+
+const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
+  const fields: RuleField[] = []
+  if (a.enabled !== b.enabled) fields.push('enabled')
+  if (isSkippable(a.rule) !== isSkippable(b.rule)) fields.push('skippable')
+  if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.n !== b.rule.spacing.n) fields.push('n')
+  const [pa, pb] = [rulePredicate(a.rule), rulePredicate(b.rule)]
+  if (pa && pb) {
+    if (predicateKind(pa) !== predicateKind(pb)) fields.push('predicateKind', 'predicateValue')
+    else if (predicateValue(pa) !== predicateValue(pb)) fields.push('predicateValue')
+  }
+  return fields
+}
+
+// Pair up the rules of two configs: only rules of the same type can pair, order is kept, and among
+// equally long pairings the one with the most identical pairs wins. Unpaired rules have no counterpart.
+const diffRules = (a: RuleEntry[], b: RuleEntry[]): [RuleDiff[], RuleDiff[]] => {
+  const score = (x: RuleEntry, y: RuleEntry) =>
+    ruleKind(x.rule) !== ruleKind(y.rule) ? 0 : 2 + (ruleFieldDiffs(x, y).length === 0 ? 1 : 0)
+  const n = a.length
+  const m = b.length
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) {
+      const s = score(a[i], b[j])
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], s > 0 ? s + best[i + 1][j + 1] : 0)
+    }
+  const unmatched = (): RuleDiff => ({ unmatched: true, fields: [] })
+  const left = a.map(unmatched)
+  const right = b.map(unmatched)
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    const s = score(a[i], b[j])
+    if (s > 0 && best[i][j] === s + best[i + 1][j + 1]) {
+      const fields = ruleFieldDiffs(a[i], b[j])
+      left[i] = { unmatched: false, fields }
+      right[j] = { unmatched: false, fields }
+      i++
+      j++
+    } else if (best[i][j] === best[i + 1][j]) i++
+    else j++
+  }
+  return [left, right]
+}
+
+const differs = (diff: RuleDiff | undefined, field: RuleField) => (diff?.fields.includes(field) ? 'differs' : '')
+
 const PredicateEditor = ({
   predicate,
   onChange,
+  diff,
 }: {
   predicate: TalkPredicate
   onChange: (predicate: TalkPredicate) => void
+  diff: RuleDiff | undefined
 }) => (
   <div className="row predicate">
     <span className="label">Talk</span>
     <select
+      className={differs(diff, 'predicateKind')}
       value={predicateKind(predicate)}
       onChange={(e) => {
         const kind = e.target.value as PredicateKind
@@ -130,6 +185,7 @@ const PredicateEditor = ({
       ))}
     </select>
     <input
+      className={differs(diff, 'predicateValue')}
       type={predicateKind(predicate) === 'maxDurationSeconds' ? 'number' : 'text'}
       value={predicateValue(predicate)}
       onChange={(e) => onChange(makePredicate(predicateKind(predicate), e.target.value))}
@@ -147,9 +203,12 @@ const RuleEditor = ({
   hovered,
   enabled,
   onToggle,
+  diff,
 }: {
   rule: Rule
   enabled: boolean
+  // How this rule differs from its counterpart in the other compared config, if comparing.
+  diff: RuleDiff | undefined
   onToggle: (enabled: boolean) => void
   onChange: (rule: Rule) => void
   onRemove: () => void
@@ -159,14 +218,15 @@ const RuleEditor = ({
   hovered: boolean
 }) => (
   <li
-    className={`rule ${hovered ? 'hovered' : ''} ${enabled ? '' : 'disabled'}`}
+    className={`rule ${hovered ? 'hovered' : ''} ${enabled ? '' : 'disabled'} ${diff?.unmatched ? 'unmatched' : ''}`}
+    title={diff?.unmatched ? 'No counterpart in the other config' : undefined}
     onMouseEnter={() => onHover(rule)}
     onMouseLeave={() => onHover(undefined)}
   >
     <div className="row">
       <input
         type="checkbox"
-        className="toggle"
+        className={`toggle ${differs(diff, 'enabled')}`}
         checked={enabled}
         onChange={(e) => onToggle(e.target.checked)}
         title={enabled ? 'Disable rule' : 'Enable rule'}
@@ -179,7 +239,7 @@ const RuleEditor = ({
           </option>
         ))}
       </select>
-      <label className="check">
+      <label className={`check ${differs(diff, 'skippable')}`}>
         <input type="checkbox" checked={isSkippable(rule)} onChange={(e) => onChange(withSkippable(rule, e.target.checked))} />
         skippable
       </label>
@@ -196,7 +256,11 @@ const RuleEditor = ({
     </div>
     {'require' in rule && (
       <>
-        <PredicateEditor predicate={rule.require.talk} onChange={(talk) => onChange({ require: { ...rule.require, talk } })} />
+        <PredicateEditor
+          predicate={rule.require.talk}
+          onChange={(talk) => onChange({ require: { ...rule.require, talk } })}
+          diff={diff}
+        />
       </>
     )}
     {'spacing' in rule && (
@@ -204,6 +268,7 @@ const RuleEditor = ({
         <div className="row">
           <span className="label">Gap</span>
           <input
+            className={differs(diff, 'n')}
             type="number"
             min={1}
             value={rule.spacing.n}
@@ -211,7 +276,11 @@ const RuleEditor = ({
           />
           <span className="hint">matches exactly this far apart</span>
         </div>
-        <PredicateEditor predicate={rule.spacing.talk} onChange={(talk) => onChange({ spacing: { ...rule.spacing, talk } })} />
+        <PredicateEditor
+          predicate={rule.spacing.talk}
+          onChange={(talk) => onChange({ spacing: { ...rule.spacing, talk } })}
+          diff={diff}
+        />
       </>
     )}
   </li>
@@ -677,7 +746,9 @@ const PaneView = ({
   base,
   mismatch,
   focusRequest,
+  ruleDiffs,
 }: {
+  ruleDiffs: RuleDiff[] | undefined
   base: TalkId[]
   mismatch: Mismatch | undefined
   focusRequest: FocusRequest | undefined
@@ -724,6 +795,7 @@ const PaneView = ({
               key={i}
               rule={rule}
               enabled={enabled}
+              diff={ruleDiffs?.[i]}
               onToggle={(next) => updateRule(i, { rule, enabled: next })}
               onChange={(next) => updateRule(i, { rule: next, enabled })}
               onRemove={() => setRules(rules.filter((_, j) => j !== i))}
@@ -849,6 +921,8 @@ export const Preview = ({ active }: { active: boolean }) => {
   const comparing = panes.length > 1
   const comparable = comparing && panes.every((pane) => pane.entries.length > 0)
   const mismatch = comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined
+  const [rulesA, rulesB] = [panes[0]?.rules, panes[1]?.rules]
+  const ruleDiffs = comparing && rulesA && rulesB ? diffRules(rulesA, rulesB) : undefined
 
   // Latest regeneration request per pane, so results of stale requests (e.g. while typing) are dropped.
   const regenerations = useRef<number[]>([])
@@ -1003,6 +1077,7 @@ export const Preview = ({ active }: { active: boolean }) => {
             base={base}
             mismatch={mismatch}
             focusRequest={focusRequest}
+            ruleDiffs={ruleDiffs?.[i]}
             label={comparing ? paneLabel(i) : undefined}
             defaultRules={defaultRules}
             byId={byId}

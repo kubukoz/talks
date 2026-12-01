@@ -997,3 +997,28 @@ main:has(.compare.comparing) {
 .diff .json-punct {
   color: var(--muted);
 }
+
+/* Differences from the counterpart rule in the other compared config. */
+.rule select.differs,
+.rule input.differs:not([type='checkbox']) {
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 2px var(--warn);
+}
+
+.rule input.toggle.differs {
+  outline: 2px solid var(--warn);
+  outline-offset: 1px;
+}
+
+.rule .check.differs {
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 2px var(--warn);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--fg);
+}
+
+.rule.unmatched {
+  outline: 2px dashed var(--warn);
+  outline-offset: -2px;
+}
