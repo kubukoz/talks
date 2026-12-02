@@ -10,6 +10,7 @@ import hearth.kindlings.catsderivation.extensions.*
 import smithy4s.Document
 import talks.api.Evaluation
 import talks.api.Experiment
+import talks.api.ItemAttribute
 import talks.api.ItemKind
 import talks.api.ItemPredicate
 import talks.api.ItemRef
@@ -73,6 +74,7 @@ object RuleEngine {
                 matchedBefore = remaining.size,
                 matchedAfter = matched.size,
                 rejected = rejected.map(refOf),
+                attributes = attributesOf(rule),
                 durationNanos = elapsed.toNanos,
                 logs = logs,
                 context = diagnostics.context,
@@ -253,6 +255,23 @@ object RuleEngine {
         }
     }
   }
+
+  // What a rule reads from each candidate. Follow and onlyAfter also look at the earlier items, but only their `item`
+  // is checked against the candidates. No repeats compares ids.
+  private def attributesOf(rule: Rule): List[ItemAttribute] =
+    predicateOf(rule)
+      .fold(List(ItemAttribute.ID))(predicate => List(attributeOf(predicate)))
+
+  private def attributeOf(predicate: ItemPredicate): ItemAttribute =
+    predicate match {
+      case ItemPredicate.KindCase(_)               => ItemAttribute.KIND
+      case ItemPredicate.HasTagCase(_)             => ItemAttribute.TAGS
+      case ItemPredicate.SpeakerCountryCase(_)     => ItemAttribute.SPEAKER
+      case ItemPredicate.SpeakerCase(_)            => ItemAttribute.SPEAKER
+      case ItemPredicate.ConferenceCase(_)         => ItemAttribute.CONFERENCE
+      case ItemPredicate.MaxDurationSecondsCase(_) => ItemAttribute.DURATION
+      case ItemPredicate.AuthorCase(_)             => ItemAttribute.AUTHOR
+    }
 
   private def predicateOf(rule: Rule): Option[ItemPredicate] =
     rule match {

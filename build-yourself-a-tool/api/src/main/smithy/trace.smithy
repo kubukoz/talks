@@ -49,6 +49,10 @@ structure RuleEvaluation {
     @required
     rejected: [ItemRef]
 
+    /// The attributes of each candidate this rule looked at to decide.
+    @required
+    attributes: ItemAttributes
+
     @required
     durationNanos: Long
 
@@ -59,6 +63,20 @@ structure RuleEvaluation {
     context: RuleContext
 
     satisfiesPredicate: Boolean
+}
+
+list ItemAttributes {
+    member: ItemAttribute
+}
+
+enum ItemAttribute {
+    ID = "id"
+    KIND = "kind"
+    TAGS = "tags"
+    SPEAKER = "speaker"
+    CONFERENCE = "conference"
+    DURATION = "duration"
+    AUTHOR = "author"
 }
 
 map RuleContext {

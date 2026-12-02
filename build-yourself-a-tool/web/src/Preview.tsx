@@ -265,6 +265,42 @@ const PredicateEditor = ({
   </div>
 )
 
+// Copies a value as pretty-printed JSON, and says so for a moment.
+const CopyJsonButton = ({ value }: { value: unknown }) => {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  useEffect(() => {
+    if (state === 'idle') return
+    const timeout = setTimeout(() => setState('idle'), 1200)
+    return () => clearTimeout(timeout)
+  }, [state])
+
+  const copy = () =>
+    navigator.clipboard.writeText(JSON.stringify(value, null, 2)).then(
+      () => setState('copied'),
+      () => setState('failed'),
+    )
+
+  const label = state === 'copied' ? 'Copied' : state === 'failed' ? 'Copying failed' : 'Copy as JSON'
+
+  return (
+    <button className={`icon copy ${state}`} onClick={copy} title={label} aria-label={label}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        {state === 'copied' ? (
+          <path d="M3 8.5l3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
+        ) : state === 'failed' ? (
+          <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+        ) : (
+          <>
+            <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+            <path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" />
+          </>
+        )}
+      </svg>
+    </button>
+  )
+}
+
 const RuleEditor = ({
   rule,
   onChange,
@@ -295,6 +331,7 @@ const RuleEditor = ({
     onMouseEnter={() => onHover(rule)}
     onMouseLeave={() => onHover(undefined)}
   >
+    <div className="rule-name">{describeRule(rule)}</div>
     <div className="row">
       <input
         type="checkbox"
@@ -316,6 +353,7 @@ const RuleEditor = ({
         skippable
       </label>
       <span className="spacer" />
+      <CopyJsonButton value={rule} />
       <button className="icon" onClick={onMoveUp} disabled={!onMoveUp} aria-label="Move up">
         ↑
       </button>
@@ -435,7 +473,16 @@ const EvaluationRow = ({
   <tr
     className={`${hovered ? 'hovered' : ''} ${mismatch ? 'mismatch' : ''}`}
     onMouseEnter={() => onHover(evaluation.rule)} onMouseLeave={() => onHover(undefined)}>
-    <td>{describeRule(evaluation.rule)}</td>
+    <td>
+      {describeRule(evaluation.rule)}
+      <span className="attributes" title="What this rule looked at in each candidate">
+        {evaluation.attributes.map((attribute) => (
+          <span key={attribute} className="attribute">
+            {attribute}
+          </span>
+        ))}
+      </span>
+    </td>
     <td>
       <span className={`outcome ${evaluation.outcome.toLowerCase()}`}>{evaluation.outcome.toLowerCase()}</span>
     </td>

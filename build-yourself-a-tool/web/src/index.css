@@ -1216,3 +1216,43 @@ main:has(.compare.comparing) {
   top: 8px;
   right: 8px;
 }
+
+/* The item attributes a rule looked at, on their own line under the rule in the trace. */
+.attributes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.attribute {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--chip);
+  color: var(--muted);
+}
+
+button.icon.copy {
+  display: inline-flex;
+  align-items: center;
+}
+
+button.icon.copy.copied {
+  color: var(--applied-fg);
+}
+
+button.icon.copy.failed {
+  color: var(--error);
+}
+
+/* The rule's name, as the trace shows it, at the top of its editor entry. */
+.rule-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
