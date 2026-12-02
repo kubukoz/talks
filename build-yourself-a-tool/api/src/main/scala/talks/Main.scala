@@ -22,8 +22,8 @@ object Main extends IOApp.Simple {
         RuleSet(
           talks = List(
             Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
-            Rule.NoRepeats(),
-            Rule.Spacing(2, ItemPredicate.hasTag("ai")),
+            Rule.NoRepeats(skippable = true),
+            Rule.Spacing(2, ItemPredicate.hasTag("ai"), skippable = true),
             Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
           ),
           ads = List(

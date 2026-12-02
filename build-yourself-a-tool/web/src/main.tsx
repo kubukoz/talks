@@ -80,10 +80,14 @@ const App = () => {
   const theme = useTheme()
   const tab = tabAt(path)
 
+  const [previewKey, setPreviewKey] = useState(0)
+
   const onClick = (key: Tab) => (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
     navigate(tabs[key].path)
+    // A fresh Preview: remounting drops all its state, and the path above has no query for it to restore from.
+    if (key === 'preview') setPreviewKey((current) => current + 1)
   }
 
   return (
@@ -112,7 +116,7 @@ const App = () => {
         <Production />
       </section>
       <section hidden={tab !== 'preview'}>
-        <Preview active={tab === 'preview'} />
+        <Preview key={previewKey} active={tab === 'preview'} />
       </section>
     </main>
   )
