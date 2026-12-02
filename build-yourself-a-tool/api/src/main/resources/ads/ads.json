@@ -2,7 +2,8 @@
   {
     "id": "ad-cats",
     "name": "Cats",
-    "slogan": "Abstractions so general, they purr in any effect.",
+    "author": "typelevel",
+    "slogan": "Lightweight, modular, and extensible library for functional programming.",
     "logo": "logos/cats.svg",
     "url": "https://github.com/typelevel/cats",
     "tags": [
@@ -15,7 +16,8 @@
   {
     "id": "ad-cats-effect",
     "name": "Cats Effect",
-    "slogan": "Millions of fibers. Zero thread pools to babysit.",
+    "author": "typelevel",
+    "slogan": "The pure asynchronous runtime for Scala",
     "logo": "logos/cats-effect.png",
     "url": "https://github.com/typelevel/cats-effect",
     "tags": [
@@ -29,7 +31,8 @@
   {
     "id": "ad-fs2",
     "name": "fs2",
-    "slogan": "Streams that compose. Resources that close.",
+    "author": "typelevel",
+    "slogan": "Compositional, streaming I/O library for Scala",
     "logo": "logos/fs2.png",
     "url": "https://github.com/typelevel/fs2",
     "tags": [
@@ -43,7 +46,8 @@
   {
     "id": "ad-http4s",
     "name": "http4s",
-    "slogan": "Your server is just a function. Finally.",
+    "author": "http4s",
+    "slogan": "A minimal, idiomatic Scala interface for HTTP",
     "logo": "logos/http4s.svg",
     "url": "https://github.com/http4s/http4s",
     "tags": [
@@ -59,7 +63,8 @@
   {
     "id": "ad-smithy4s",
     "name": "Smithy4s",
-    "slogan": "Write the spec once. Get the server, the client and the docs.",
+    "author": "disneystreaming",
+    "slogan": "Smithy tooling for Scala",
     "logo": "logos/smithy4s.svg",
     "url": "https://github.com/disneystreaming/smithy4s",
     "tags": [
@@ -76,7 +81,8 @@
   {
     "id": "ad-hearth",
     "name": "Hearth",
-    "slogan": "Macros you can actually read. On Scala 2 and 3.",
+    "author": "kubuszok",
+    "slogan": "The first Scala macros' standard library",
     "logo": "logos/hearth.svg",
     "url": "https://github.com/kubuszok/hearth",
     "tags": [
@@ -94,7 +100,8 @@
   {
     "id": "ad-kindlings",
     "name": "Kindlings",
-    "slogan": "Type class derivation, lit by Hearth.",
+    "author": "kubuszok",
+    "slogan": "Hearth fire starter - incubator/dogfooding for Hearth-based macro libraries",
     "logo": "logos/kindlings.svg",
     "url": "https://github.com/kubuszok/kindlings",
     "tags": [
@@ -108,7 +115,8 @@
   {
     "id": "ad-circe",
     "name": "circe",
-    "slogan": "JSON, decoded with confidence.",
+    "author": "circe",
+    "slogan": "Yet another JSON library for Scala",
     "logo": "logos/circe.png",
     "url": "https://github.com/circe/circe",
     "tags": [
@@ -120,7 +128,8 @@
   {
     "id": "ad-chimney",
     "name": "Chimney",
-    "slogan": "Case class to case class, without the boilerplate.",
+    "author": "scalalandio",
+    "slogan": "Scala library for boilerplate-free, type-safe data transformations",
     "logo": "logos/chimney.svg",
     "url": "https://github.com/scalalandio/chimney",
     "tags": [

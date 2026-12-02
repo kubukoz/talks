@@ -26,7 +26,7 @@ import { PreviewedItem } from './PreviewedItem'
 
 const defaultLength = 10
 
-type PredicateKind = 'kind' | 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds'
+type PredicateKind = 'kind' | 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds' | 'speaker' | 'author'
 
 const predicateKinds: Record<PredicateKind, { label: string; defaultValue: string }> = {
   kind: { label: 'Kind', defaultValue: 'ad' },
@@ -34,6 +34,8 @@ const predicateKinds: Record<PredicateKind, { label: string; defaultValue: strin
   hasTag: { label: 'Has tag', defaultValue: 'ai' },
   conference: { label: 'Conference', defaultValue: 'Scalar 2026' },
   maxDurationSeconds: { label: 'Max duration (min)', defaultValue: '30' },
+  speaker: { label: 'Speaker', defaultValue: 'Mateusz Kubuszok' },
+  author: { label: 'Author', defaultValue: 'kubuszok' },
 }
 
 const predicateKind = (predicate: ItemPredicate): PredicateKind => Object.keys(predicate)[0] as PredicateKind
@@ -53,6 +55,10 @@ const makePredicate = (kind: PredicateKind, value: string): ItemPredicate => {
       return { conference: value }
     case 'maxDurationSeconds':
       return { maxDurationSeconds: Math.round((Number(value) || 0) * 60) }
+    case 'speaker':
+      return { speaker: value }
+    case 'author':
+      return { author: value }
   }
 }
 
@@ -61,15 +67,19 @@ const describePredicate = (predicate: ItemPredicate) => {
   if ('speakerCountry' in predicate) return `has a speaker from ${predicate.speakerCountry}`
   if ('hasTag' in predicate) return `is tagged "${predicate.hasTag}"`
   if ('conference' in predicate) return `is from ${predicate.conference}`
+  if ('speaker' in predicate) return `has ${predicate.speaker} as a speaker`
+  if ('author' in predicate) return `is by ${predicate.author}`
   return `is at most ${predicate.maxDurationSeconds / 60} min`
 }
 
-type RuleKind = 'noRepeats' | 'require' | 'spacing'
+type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'follow' | 'onlyAfter'
 
 const ruleKinds: Record<RuleKind, string> = {
   noRepeats: 'No repeats',
   require: 'Require',
   spacing: 'Spacing',
+  follow: 'Follow',
+  onlyAfter: 'Only after',
 }
 
 const ruleKind = (rule: Rule): RuleKind => Object.keys(rule)[0] as RuleKind
@@ -81,6 +91,16 @@ const describeRule = (rule: Rule) => {
     ) : 'require' in rule ? (
       <>
         Every item <span className="predicate">{describePredicate(rule.require.item)}</span>
+      </>
+    ) : 'onlyAfter' in rule ? (
+      <>
+        No item that <span className="predicate">{describePredicate(rule.onlyAfter.item)}</span> until an item that{' '}
+        <span className="predicate">{describePredicate(rule.onlyAfter.after)}</span> has played
+      </>
+    ) : 'follow' in rule ? (
+      <>
+        Right after an item that <span className="predicate">{describePredicate(rule.follow.after)}</span>: item that{' '}
+        <span className="predicate">{describePredicate(rule.follow.item)}</span>
       </>
     ) : (
       <>
@@ -101,14 +121,22 @@ const isSkippable = (rule: Rule) =>
     ? rule.noRepeats.skippable
     : 'require' in rule
       ? rule.require.skippable
-      : rule.spacing.skippable
+      : 'follow' in rule
+        ? rule.follow.skippable
+        : 'onlyAfter' in rule
+          ? rule.onlyAfter.skippable
+        : rule.spacing.skippable
 
 const withSkippable = (rule: Rule, skippable: boolean): Rule =>
   'noRepeats' in rule
     ? { noRepeats: { ...rule.noRepeats, skippable } }
     : 'require' in rule
       ? { require: { ...rule.require, skippable } }
-      : { spacing: { ...rule.spacing, skippable } }
+      : 'follow' in rule
+        ? { follow: { ...rule.follow, skippable } }
+        : 'onlyAfter' in rule
+          ? { onlyAfter: { ...rule.onlyAfter, skippable } }
+        : { spacing: { ...rule.spacing, skippable } }
 
 const newRule = (kind: RuleKind, skippable: boolean): Rule => {
   switch (kind) {
@@ -118,12 +146,16 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
       return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
       return { spacing: { skippable, n: 3, item: { speakerCountry: 'PL' as CountryCode } } }
+    case 'follow':
+      return { follow: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
+    case 'onlyAfter':
+      return { onlyAfter: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
   }
 }
 
 const positiveInt = (value: string) => Math.max(1, Number(value) || 1)
 
-type RuleField = 'enabled' | 'skippable' | 'n' | 'offset' | 'predicateKind' | 'predicateValue'
+type RuleField = 'enabled' | 'skippable' | 'n' | 'offset' | 'predicateKind' | 'predicateValue' | 'afterKind' | 'afterValue'
 
 // How a rule in one compared config differs from its counterpart in the other.
 type RuleDiff = { unmatched: boolean; fields: RuleField[] }
@@ -134,11 +166,15 @@ const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
   if (isSkippable(a.rule) !== isSkippable(b.rule)) fields.push('skippable')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.n !== b.rule.spacing.n) fields.push('n')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.offset !== b.rule.spacing.offset) fields.push('offset')
-  const [pa, pb] = [rulePredicate(a.rule), rulePredicate(b.rule)]
-  if (pa && pb) {
-    if (predicateKind(pa) !== predicateKind(pb)) fields.push('predicateKind', 'predicateValue')
-    else if (predicateValue(pa) !== predicateValue(pb)) fields.push('predicateValue')
+  const comparePredicates = (pa: ItemPredicate | undefined, pb: ItemPredicate | undefined, kind: RuleField, value: RuleField) => {
+    if (!pa || !pb) return
+    if (predicateKind(pa) !== predicateKind(pb)) fields.push(kind, value)
+    else if (predicateValue(pa) !== predicateValue(pb)) fields.push(value)
   }
+  comparePredicates(rulePredicate(a.rule), rulePredicate(b.rule), 'predicateKind', 'predicateValue')
+  if ('follow' in a.rule && 'follow' in b.rule) comparePredicates(a.rule.follow.after, b.rule.follow.after, 'afterKind', 'afterValue')
+  if ('onlyAfter' in a.rule && 'onlyAfter' in b.rule)
+    comparePredicates(a.rule.onlyAfter.after, b.rule.onlyAfter.after, 'afterKind', 'afterValue')
   return fields
 }
 
@@ -180,15 +216,20 @@ const PredicateEditor = ({
   predicate,
   onChange,
   diff,
+  label = 'Item',
+  fields = ['predicateKind', 'predicateValue'],
 }: {
   predicate: ItemPredicate
   onChange: (predicate: ItemPredicate) => void
   diff: RuleDiff | undefined
+  label?: string
+  // Which rule fields this editor shows, for highlighting differences between compared configs.
+  fields?: [RuleField, RuleField]
 }) => (
   <div className="row predicate">
-    <span className="label">Item</span>
+    <span className="label">{label}</span>
     <select
-      className={differs(diff, 'predicateKind')}
+      className={differs(diff, fields[0])}
       value={predicateKind(predicate)}
       onChange={(e) => {
         const kind = e.target.value as PredicateKind
@@ -203,7 +244,7 @@ const PredicateEditor = ({
     </select>
     {'kind' in predicate ? (
       <select
-        className={differs(diff, 'predicateValue')}
+        className={differs(diff, fields[1])}
         value={predicate.kind}
         onChange={(e) => onChange({ kind: e.target.value as ItemKind })}
       >
@@ -215,7 +256,7 @@ const PredicateEditor = ({
       </select>
     ) : (
       <input
-        className={differs(diff, 'predicateValue')}
+        className={differs(diff, fields[1])}
         type={predicateKind(predicate) === 'maxDurationSeconds' ? 'number' : 'text'}
         value={predicateValue(predicate)}
         onChange={(e) => onChange(makePredicate(predicateKind(predicate), e.target.value))}
@@ -328,6 +369,46 @@ const RuleEditor = ({
           onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
           diff={diff}
         />
+      </>
+    )}
+    {'follow' in rule && (
+      <>
+        <PredicateEditor
+          label="After"
+          fields={['afterKind', 'afterValue']}
+          predicate={rule.follow.after}
+          onChange={(after) => onChange({ follow: { ...rule.follow, after } })}
+          diff={diff}
+        />
+        <PredicateEditor
+          label="Then"
+          predicate={rule.follow.item}
+          onChange={(item) => onChange({ follow: { ...rule.follow, item } })}
+          diff={diff}
+        />
+        <div className="row">
+          <span className="hint">When it applies, the rules after it are not evaluated</span>
+        </div>
+      </>
+    )}
+    {'onlyAfter' in rule && (
+      <>
+        <PredicateEditor
+          label="Item"
+          predicate={rule.onlyAfter.item}
+          onChange={(item) => onChange({ onlyAfter: { ...rule.onlyAfter, item } })}
+          diff={diff}
+        />
+        <PredicateEditor
+          label="After"
+          fields={['afterKind', 'afterValue']}
+          predicate={rule.onlyAfter.after}
+          onChange={(after) => onChange({ onlyAfter: { ...rule.onlyAfter, after } })}
+          diff={diff}
+        />
+        <div className="row">
+          <span className="hint">Rejects matching items until an item matching "After" has played</span>
+        </div>
       </>
     )}
   </li>
@@ -476,7 +557,11 @@ const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
     ? rule.require.item
     : 'spacing' in rule
       ? rule.spacing.item
-      : undefined
+      : 'follow' in rule
+        ? rule.follow.item
+        : 'onlyAfter' in rule
+          ? rule.onlyAfter.item
+        : undefined
 
 const highlightFor = (step: GenerationStep, hovered: Hovered | undefined) => {
   if (!hovered || !step.item) return { className: '' }
@@ -576,17 +661,26 @@ type FocusRequest = { position: number }
 // A single line in both states, so editing rules never shifts the layout. Details only open on request.
 const MismatchView = ({
   mismatch,
+  pending,
   labels,
   open,
   onToggle,
   onFocus,
 }: {
   mismatch: Mismatch | undefined
+  // A config is still loading, so its results may not match its inputs yet: nothing to compare.
+  pending: boolean
   labels: [string, string]
   open: boolean
   onToggle: (open: boolean) => void
   onFocus: (position: number) => void
 }) => {
+  if (pending)
+    return (
+      <div className="mismatch-summary same">
+        <div className="row">Comparing...</div>
+      </div>
+    )
   if (!mismatch)
     return (
       <div className="mismatch-summary same">
@@ -991,6 +1085,7 @@ const PaneView = ({
   onRemove,
   onSeed,
   base,
+  onRemoveFromHistory,
   mismatch,
   focusRequest,
   ruleDiffs,
@@ -1000,6 +1095,8 @@ const PaneView = ({
   // The other compared config's experiments, to highlight differences.
   otherExperiments: Experiment[] | undefined
   base: ItemId[]
+  // History is shared, so this removes the item from every compared config.
+  onRemoveFromHistory: (index: number) => void
   mismatch: Mismatch | undefined
   focusRequest: FocusRequest | undefined
   pane: Pane
@@ -1075,7 +1172,13 @@ const PaneView = ({
           <ol className="items injected">
             {base.map((id, i) => {
               const item = byId.get(id)
-              return item ? <ItemRow key={i} item={item} position={i + 1} reference={referenced === i + 1 ? lastMatchLabel : undefined} /> : null
+              return item ? <ItemRow
+                  key={i}
+                  item={item}
+                  position={i + 1}
+                  reference={referenced === i + 1 ? lastMatchLabel : undefined}
+                  onRemove={() => onRemoveFromHistory(i)}
+                /> : null
             })}
           </ol>
         )}
@@ -1150,10 +1253,14 @@ export const Preview = ({ active }: { active: boolean }) => {
   const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
   const comparing = panes.length > 1
   const comparable = comparing && panes.every((pane) => pane.entries.length > 0)
+  // Panes with a request in flight, by its token. Results arrive per pane, so until all have landed the panes may
+  // show results of different inputs (one new, one old), and comparing them would flash bogus mismatches.
+  const [inFlight, setInFlight] = useState<Partial<Record<number, number>>>({})
+  const settled = Object.keys(inFlight).length === 0
   // Derived from the panes only, so hovering (which re-renders the page) doesn't redo them.
   const mismatch = useMemo(
-    () => (comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined),
-    [comparable, panes],
+    () => (comparable && settled ? firstMismatch(panes[0].entries, panes[1].entries) : undefined),
+    [comparable, settled, panes],
   )
   const [rulesA, rulesB] = [panes[0]?.rules, panes[1]?.rules]
   const ruleDiffPairs = useMemo(
@@ -1168,7 +1275,25 @@ export const Preview = ({ active }: { active: boolean }) => {
   const requestCounter = useRef(0)
   const cancelRequests = () => {
     requests.current = []
+    setInFlight({})
   }
+
+  // Starts a request for a pane, superseding any earlier one for it.
+  const beginRequest = (index: number) => {
+    const token = ++requestCounter.current
+    requests.current[index] = token
+    setInFlight((current) => ({ ...current, [index]: token }))
+    return token
+  }
+
+  // Only the pane's latest request clears its in-flight mark.
+  const endRequest = (index: number, token: number) =>
+    setInFlight((current) => {
+      if (current[index] !== token) return current
+      const rest = { ...current }
+      delete rest[index]
+      return rest
+    })
 
   // (Re)generate a pane's results from scratch: the given seeds' calls, made with the pane's own config.
   // Every input change goes through here, so results always reflect the inputs shown next to them.
@@ -1180,11 +1305,12 @@ export const Preview = ({ active }: { active: boolean }) => {
     count: number = length,
   ): Promise<void> => {
     if (seedsUsed.length === 0) return Promise.resolve()
-    const token = ++requestCounter.current
-    requests.current[index] = token
-    return replay(callsFor(seedsUsed, pane, count), fromHistory).then((entries) => {
-      if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
-    })
+    const token = beginRequest(index)
+    return replay(callsFor(seedsUsed, pane, count), fromHistory)
+      .then((entries) => {
+        if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
+      })
+      .finally(() => endRequest(index, token))
   }
 
   const regenerateAll = async (seedsUsed: number[], fromHistory: ItemId[], current: Pane[] = panes, count: number = length) => {
@@ -1229,11 +1355,14 @@ export const Preview = ({ active }: { active: boolean }) => {
       await Promise.all(
         panes.map(async (pane, index) => {
           if (pane.entries.length === 0 || isExhausted(pane)) return
-          const token = ++requestCounter.current
-          requests.current[index] = token
-          const [call] = callsFor([seed], pane, length)
-          const entries = await execute({ ...call, count: 1 }, history, pane.entries)
-          if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
+          const token = beginRequest(index)
+          try {
+            const [call] = callsFor([seed], pane, length)
+            const entries = await execute({ ...call, count: 1 }, history, pane.entries)
+            if (requests.current[index] === token) setPanes((current) => current.map((p, i) => (i === index ? { ...p, entries } : p)))
+          } finally {
+            endRequest(index, token)
+          }
         }),
       )
     } catch (e) {
@@ -1346,6 +1475,7 @@ export const Preview = ({ active }: { active: boolean }) => {
       {comparable && (
         <MismatchView
           mismatch={mismatch}
+          pending={!settled}
           labels={[paneLabel(0), paneLabel(1)]}
           open={mismatchOpen}
           onToggle={setMismatchOpen}
@@ -1358,6 +1488,7 @@ export const Preview = ({ active }: { active: boolean }) => {
             key={i}
             pane={pane}
             base={history}
+            onRemoveFromHistory={(index) => updateHistory(history.filter((_, j) => j !== index))}
             mismatch={mismatch}
             focusRequest={focusRequest}
             ruleDiffs={ruleDiffs(i)}

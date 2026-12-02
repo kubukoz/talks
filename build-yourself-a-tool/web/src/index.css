@@ -1204,3 +1204,15 @@ main:has(.compare.comparing) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--predicate) 55%, transparent);
   pointer-events: none;
 }
+
+.item.removable {
+  position: relative;
+  /* Room for the remove button, so it never covers the title. */
+  padding-right: 40px;
+}
+
+.remove-item {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}

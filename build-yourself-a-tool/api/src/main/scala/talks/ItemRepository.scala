@@ -59,6 +59,7 @@ object ItemRepository {
     id = record.id,
     tags = record.tags,
     name = record.name,
+    author = record.author,
     slogan = record.slogan,
     logoUrl = s"/api/thumbnails/ads/${record.logo}",
     url = record.url,

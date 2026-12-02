@@ -32,7 +32,7 @@ const TalkBody = ({ talk, highlight }: { talk: Talk; highlight?: ItemPredicate }
         </a>
       </div>
       <div className="meta">
-        <span className={hit(highlight !== undefined && 'speakerCountry' in highlight)}>
+        <span className={hit(highlight !== undefined && ('speakerCountry' in highlight || 'speaker' in highlight))}>
           {talk.speakers.map((speaker) => speaker.name).join(', ')}
         </span>{' '}
         · <span className={hit(highlight !== undefined && 'conference' in highlight)}>{talk.conference}</span> ·{' '}
@@ -57,6 +57,9 @@ const AdBody = ({ ad, highlight }: { ad: Ad; highlight?: ItemPredicate }) => (
           {ad.name}
         </a>
       </div>
+      <div className="meta">
+        <span className={hit(highlight !== undefined && 'author' in highlight)}>{ad.author}</span>
+      </div>
       <div className="slogan">{ad.slogan}</div>
       <Tags tags={ad.tags} highlight={highlight} />
     </div>
@@ -68,15 +71,22 @@ export const ItemRow = ({
   position,
   highlight,
   reference,
+  onRemove,
 }: {
   item: PlaylistItem
   position: number
   highlight?: ItemPredicate
   // Set when something being hovered elsewhere points at this item; says what it is to that thing.
   reference?: string
+  onRemove?: () => void
 }) => (
-  <div className={`item ${item.type} ${reference ? 'referenced' : ''}`}>
+  <div className={`item ${item.type} ${reference ? 'referenced' : ''} ${onRemove ? 'removable' : ''}`}>
     {reference && <span className="reference-label">{reference}</span>}
+    {onRemove && (
+      <button className="icon remove-item" onClick={onRemove} title="Remove from history" aria-label="Remove from history">
+        ×
+      </button>
+    )}
     <span className="index">{position}</span>
     {item.type === 'talk' ? <TalkBody talk={item} highlight={highlight} /> : <AdBody ad={item} highlight={highlight} />}
   </div>
@@ -101,7 +111,9 @@ export const ItemSummary = ({ item }: { item: PlaylistItem }) =>
       </div>
       <div>
         <div className="name">{item.name}</div>
-        <div className="meta">Ad · {item.slogan}</div>
+        <div className="meta">
+          Ad · {item.author} · {item.slogan}
+        </div>
       </div>
     </>
   )

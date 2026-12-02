@@ -43,6 +43,7 @@ const previews = async (): Promise<Map<ItemId, ItemPreview>> => {
       id: ad.id,
       kind: 'ad',
       title: ad.name,
+      author: ad.author,
       slogan: ad.slogan,
       imageUrl: `/api/thumbnails/ads/${ad.logo}`,
       tags: ad.tags,

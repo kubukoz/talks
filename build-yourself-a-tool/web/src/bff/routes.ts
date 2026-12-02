@@ -12,7 +12,7 @@ export type ItemPreview = {
   tags: string[]
 } & (
   | { kind: Extract<ItemKind, 'talk'>; speakers: { name: string; country?: string }[]; conference: string; durationSeconds: number }
-  | { kind: Extract<ItemKind, 'ad'>; slogan: string }
+  | { kind: Extract<ItemKind, 'ad'>; author: string; slogan: string }
 )
 
 // Path pattern -> response.

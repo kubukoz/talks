@@ -112,6 +112,19 @@ object RuleEngine {
                   Nil,
                 ).asRight
 
+              case (next, evaluation) if settles(rule, evaluation) && rest.nonEmpty =>
+                val settled = evaluation.copy(logs =
+                  evaluation.logs :+ s"This rule settles the position, so the remaining ${rest.size} rule(s) are not evaluated"
+                )
+                (
+                  Evaluation(
+                    kind = kind,
+                    matching = next.map(refOf),
+                    rules = (settled :: evaluations).reverse,
+                  ),
+                  next,
+                ).asRight
+
               case (next, evaluation) => (rest, next, evaluation :: evaluations).asLeft
             }
         }
@@ -181,6 +194,27 @@ object RuleEngine {
 
       case Rule.Requirement(predicate, _) => expect(predicate, true)
 
+      case Rule.Follow(after, predicate, _) =>
+        history.lastOption match {
+          case Some(previous) if satisfies(after, previous) =>
+            context("previousPosition" -> number(history.size)) *>
+              log(s"The previous item ${describe(after, true)}") *>
+              expect(predicate, true)
+          case _ => log(s"The previous item doesn't match, so this rule doesn't apply").as(None)
+        }
+
+      case Rule.OnlyAfter(after, predicate, _) =>
+        history.indexWhere(satisfies(after, _)) match {
+          case -1 =>
+            log(s"No item that ${describe(after, true)} has played yet") *> expect(predicate, false)
+          case index =>
+            context("unlockedAtPosition" -> number(index + 1)) *>
+              log(
+                s"An item that ${describe(after, true)} played at position ${index + 1}, so this rule no longer applies"
+              )
+                .as(None)
+        }
+
       case Rule.Spacing(n, predicate, _, offset) =>
         (history.lastIndexWhere(satisfies(predicate, _)), offset) match {
           case (-1, None) =>
@@ -225,6 +259,16 @@ object RuleEngine {
       case Rule.NoRepeats(_)                => None
       case Rule.Requirement(predicate, _)   => Some(predicate)
       case Rule.Spacing(_, predicate, _, _) => Some(predicate)
+      case Rule.Follow(_, predicate, _)     => Some(predicate)
+      case Rule.OnlyAfter(_, predicate, _)  => Some(predicate)
+    }
+
+  // A follow rule that applied (and left something) decides the position on its own.
+  private def settles(rule: Rule, evaluation: RuleEvaluation): Boolean =
+    rule match {
+      case _: Rule.Follow =>
+        evaluation.outcome == RuleOutcome.APPLIED && evaluation.matchedAfter > 0
+      case _ => false
     }
 
   private def describe(predicate: ItemPredicate, positive: Boolean): String =
@@ -254,6 +298,16 @@ object RuleEngine {
           s"is at most ${max / 60} min"
         else
           s"is longer than ${max / 60} min"
+      case ItemPredicate.SpeakerCase(name) =>
+        if (positive)
+          s"has $name as a speaker"
+        else
+          s"doesn't have $name as a speaker"
+      case ItemPredicate.AuthorCase(author) =>
+        if (positive)
+          s"is by $author"
+        else
+          s"is not by $author"
     }
 
   private def noun(kind: ItemKind): String =
@@ -272,6 +326,10 @@ object RuleEngine {
         talk.conference == conference
       case (ItemPredicate.MaxDurationSecondsCase(max), talk: PlaylistItem.Talk) =>
         talk.durationSeconds <= max
+      case (ItemPredicate.SpeakerCase(name), talk: PlaylistItem.Talk) =>
+        talk.speakers.exists(_.name == name)
+      case (ItemPredicate.AuthorCase(author), ad: PlaylistItem.Ad) => ad.author == author
+      case (ItemPredicate.AuthorCase(_), _: PlaylistItem.Talk)     => false
       // Ads take no time, so they fit any duration limit.
       case (ItemPredicate.MaxDurationSecondsCase(_), _: PlaylistItem.Ad) => true
       case (_, _: PlaylistItem.Ad)                                       => false

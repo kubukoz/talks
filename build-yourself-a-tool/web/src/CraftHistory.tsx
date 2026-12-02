@@ -7,7 +7,7 @@ type DragSource = { from: 'pool'; id: ItemId } | { from: 'sequence'; index: numb
 const searchable = (item: PlaylistItem) =>
   item.type === 'talk'
     ? [item.title, item.conference, ...item.speakers.map((speaker) => speaker.name), ...item.tags]
-    : [item.name, item.slogan, 'ad', ...item.tags]
+    : [item.name, item.author, item.slogan, 'ad', ...item.tags]
 
 const matches = (item: PlaylistItem, query: string) => {
   const needle = query.trim().toLowerCase()

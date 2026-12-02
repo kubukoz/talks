@@ -21,13 +21,23 @@ object Main extends IOApp.Simple {
       given RuleRepository = RuleRepository.const(
         RuleSet(
           talks = List(
-            Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60)),
             Rule.NoRepeats(skippable = true),
             Rule.Spacing(2, ItemPredicate.hasTag("ai"), skippable = true),
             Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
+            // Last and skippable: when the rules above leave only longer talks, one of those plays.
+            Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60), skippable = true),
           ),
           ads = List(
             Rule.NoRepeats(),
+            Rule.OnlyAfter(
+              after = ItemPredicate.speaker("Mateusz Kubuszok"),
+              item = ItemPredicate.author("kubuszok"),
+            ),
+            Rule.Follow(
+              after = ItemPredicate.speaker("Mateusz Kubuszok"),
+              item = ItemPredicate.author("kubuszok"),
+              skippable = true,
+            ),
             Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), offset = Some(5)),
           ),
         )

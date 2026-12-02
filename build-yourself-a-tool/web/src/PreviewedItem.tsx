@@ -23,7 +23,7 @@ const PreviewDetails = ({ preview, highlight }: { preview: ItemPreview; highligh
     <>
       <span className="preview-title">{preview.title}</span>
       <span className="meta preview-meta">
-        <span className={about(highlight, 'speakerCountry')}>
+        <span className={about(highlight, 'speakerCountry') ?? about(highlight, 'speaker')}>
           {preview.speakers.map((speaker) => (speaker.country ? `${speaker.name} (${speaker.country})` : speaker.name)).join(', ')}
         </span>{' '}
         · <span className={about(highlight, 'conference')}>{preview.conference}</span> ·{' '}
@@ -36,7 +36,10 @@ const PreviewDetails = ({ preview, highlight }: { preview: ItemPreview; highligh
         <span className={`sponsored ${about(highlight, 'kind') ?? ''}`}>Ad</span>
         <span className="preview-title">{preview.title}</span>
       </span>
-      <span className="meta preview-meta">{preview.slogan}</span>
+      <span className="meta preview-meta">
+        <span className={about(highlight, 'author')}>{preview.author}</span>
+      </span>
+      <span className="preview-meta slogan">{preview.slogan}</span>
     </>
   )
 

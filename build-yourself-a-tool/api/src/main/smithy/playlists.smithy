@@ -101,6 +101,10 @@ structure Ad with [ItemFields] {
     @required
     name: String
 
+    /// Who publishes the library: the GitHub organization or user it lives under.
+    @required
+    author: String
+
     @required
     slogan: String
 
