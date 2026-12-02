@@ -9,7 +9,9 @@ union Rule {
     noRepeats: NoRepeats
     require: Requirement
     spacing: Spacing
-    follow: Follow
+    conditional: Conditional
+    halt: Halt
+    allowAll: AllowAll
     onlyAfter: OnlyAfter
     atLeastOneIn: AtLeastOneIn
     differentSpeakers: DifferentSpeakers
@@ -58,16 +60,24 @@ structure Spacing with [Skippable] {
     offset: Integer
 }
 
-/// Right after an item matching `after`, the item must match `item`. When it applies and something matches,
-/// it settles the position: the rules after it are not evaluated, so it can override e.g. spacing.
-/// Otherwise (the previous item doesn't match `after`) it does nothing.
-structure Follow with [Skippable] {
+/// When the previous item matches `previous`, continues with the `matched` rules; otherwise (also when nothing has
+/// played yet) with the `otherwise` rules. The rules after this one follow, unless a halt stops them.
+structure Conditional {
     @required
-    after: ItemPredicate
+    previous: ItemPredicate
 
     @required
-    item: ItemPredicate
+    matched: Rules
+
+    @required
+    otherwise: Rules
 }
+
+/// Stops evaluation: no rule after this one is evaluated, including those outside of the conditional it's in.
+structure Halt {}
+
+/// Allows every item, so evaluation moves on to the next rule.
+structure AllowAll {}
 
 /// Among any `n` consecutive items of this kind, at least one matches `item`: when the last `n - 1` items of
 /// this kind (ads and talks are counted separately) had no match, the next one must match. Otherwise it does nothing.

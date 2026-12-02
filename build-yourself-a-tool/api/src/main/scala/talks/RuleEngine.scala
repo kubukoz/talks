@@ -53,8 +53,8 @@ object RuleEngine {
           IO(applyRule(kind, rule, remaining, history, position).run).timed.map {
             case (elapsed, (diagnostics, split)) =>
               val (matched, rejected) = split.getOrElse((remaining, Nil))
-              val skippable = rule.skippable && !neverSkippable
-              val skipOverridden = rule.skippable && neverSkippable && split.exists(_._1.isEmpty)
+              val skippable = skippableOf(rule) && !neverSkippable
+              val skipOverridden = skippableOf(rule) && neverSkippable && split.exists(_._1.isEmpty)
 
               val outcome =
                 split match {
@@ -114,20 +114,20 @@ object RuleEngine {
                   Nil,
                 ).asRight
 
-              case (next, evaluation) if settles(rule, evaluation) && rest.nonEmpty =>
-                val settled = evaluation.copy(logs =
-                  evaluation.logs :+ s"This rule settles the position, so the remaining ${rest.size} rule(s) are not evaluated"
+              case (next, evaluation) if rule.isInstanceOf[Rule.Halt] && rest.nonEmpty =>
+                val halted = evaluation.copy(logs =
+                  evaluation.logs :+ s"Halted, so the remaining ${rest.size} rule(s) are not evaluated"
                 )
                 (
                   Evaluation(
                     kind = kind,
                     matching = next.map(refOf),
-                    rules = (settled :: evaluations).reverse,
+                    rules = (halted :: evaluations).reverse,
                   ),
                   next,
                 ).asRight
 
-              case (next, evaluation) => (rest, next, evaluation :: evaluations).asLeft
+              case (next, evaluation) => (branchOf(rule, history) ++ rest, next, evaluation :: evaluations).asLeft
             }
         }
       }
@@ -164,6 +164,31 @@ object RuleEngine {
   )
 
   private def number(value: Int): Document = Document.DNumber(BigDecimal(value))
+
+  private def skippableOf(rule: Rule): Boolean =
+    rule match {
+      case r: Rule.NoRepeats                                      => r.skippable
+      case r: Rule.DifferentSpeakers                              => r.skippable
+      case r: Rule.Requirement                                    => r.skippable
+      case r: Rule.Spacing                                        => r.skippable
+      case r: Rule.OnlyAfter                                      => r.skippable
+      case r: Rule.AtLeastOneIn                                   => r.skippable
+      case _: Rule.Conditional | _: Rule.Halt | _: Rule.AllowAll => false
+    }
+
+  private def previousMatches(predicate: ItemPredicate, history: List[PlaylistItem]): Boolean =
+    history.lastOption.exists(satisfies(predicate, _))
+
+  // The rules a conditional continues with. They are evaluated next, before the ones after it.
+  private def branchOf(rule: Rule, history: List[PlaylistItem]): List[Rule] =
+    rule match {
+      case Rule.Conditional(predicate, matched, otherwise) =>
+        if (previousMatches(predicate, history))
+          matched
+        else
+          otherwise
+      case _ => Nil
+    }
 
   private def applyRule(
     kind: ItemKind,
@@ -217,14 +242,19 @@ object RuleEngine {
 
       case Rule.Requirement(predicate, _) => expect(predicate, true)
 
-      case Rule.Follow(after, predicate, _) =>
-        history.lastOption match {
-          case Some(previous) if satisfies(after, previous) =>
-            context("previousPosition" -> number(history.size)) *>
-              log(s"The previous item ${describe(after, true)}") *>
-              expect(predicate, true)
-          case _ => log(s"The previous item doesn't match, so this rule doesn't apply").as(None)
-        }
+      case Rule.Conditional(predicate, _, _) =>
+        val message =
+          if (previousMatches(predicate, history))
+            s"The previous item ${describe(predicate, true)}, so the \"then\" rules follow"
+          else if (history.isEmpty)
+            "Nothing has played yet, so the \"otherwise\" rules follow"
+          else
+            s"The previous item ${describe(predicate, false)}, so the \"otherwise\" rules follow"
+
+        log(message).as((candidates, Nil).some)
+
+      case _: Rule.Halt | _: Rule.AllowAll =>
+        (candidates, List.empty[PlaylistItem]).some.pure[Logged]
 
       case Rule.OnlyAfter(after, predicate, _) =>
         history.indexWhere(satisfies(after, _)) match {
@@ -303,11 +333,12 @@ object RuleEngine {
     }
   }
 
-  // What a rule reads from each candidate. Follow and onlyAfter also look at the earlier items, but only their `item`
+  // What a rule reads from each candidate. OnlyAfter also looks at the earlier items, but only its `item`
   // is checked against the candidates. No repeats compares ids; different speakers compares speakers with the previous talk.
   private def attributesOf(rule: Rule): List[ItemAttribute] =
     rule match {
-      case _: Rule.DifferentSpeakers => List(ItemAttribute.SPEAKER)
+      case _: Rule.DifferentSpeakers                             => List(ItemAttribute.SPEAKER)
+      case _: Rule.Conditional | _: Rule.Halt | _: Rule.AllowAll => Nil
       case _                         =>
         predicateOf(rule).fold(List(ItemAttribute.ID))(predicate => List(attributeOf(predicate)))
     }
@@ -330,17 +361,11 @@ object RuleEngine {
       case Rule.DifferentSpeakers(_)        => None
       case Rule.Requirement(predicate, _)   => Some(predicate)
       case Rule.Spacing(_, predicate, _, _) => Some(predicate)
-      case Rule.Follow(_, predicate, _)     => Some(predicate)
+      case _: Rule.Conditional              => None
+      case _: Rule.Halt                     => None
+      case _: Rule.AllowAll                 => None
       case Rule.OnlyAfter(_, predicate, _)  => Some(predicate)
       case Rule.AtLeastOneIn(_, predicate, _) => Some(predicate)
-    }
-
-  // A follow rule that applied (and left something) decides the position on its own.
-  private def settles(rule: Rule, evaluation: RuleEvaluation): Boolean =
-    rule match {
-      case _: Rule.Follow =>
-        evaluation.outcome == RuleOutcome.APPLIED && evaluation.matchedAfter > 0
-      case _ => false
     }
 
   private def describe(predicate: ItemPredicate, positive: Boolean): String =

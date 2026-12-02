@@ -36,10 +36,10 @@ object Main extends IOApp.Simple {
               after = ItemPredicate.speaker("Mateusz Kubuszok"),
               item = ItemPredicate.author("kubuszok"),
             ),
-            Rule.Follow(
-              after = ItemPredicate.speaker("Mateusz Kubuszok"),
-              item = ItemPredicate.author("kubuszok"),
-              skippable = true,
+            Rule.Conditional(
+              previous = ItemPredicate.speaker("Mateusz Kubuszok"),
+              matched = List(Rule.Requirement(ItemPredicate.author("kubuszok")), Rule.Halt()),
+              otherwise = List(Rule.AllowAll()),
             ),
             Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), offset = Some(5)),
           ),

@@ -446,10 +446,22 @@ input.invalid {
   flex: 0 0 72px;
 }
 
+.rule .branch {
+  border-left: 2px solid var(--muted);
+  padding-left: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.rule .branch.differs {
+  border-left-color: var(--warn);
+  background: var(--warn-bg);
+}
+
 .rule .label {
   color: var(--muted);
   font-size: 13px;
-  width: 32px;
+  white-space: nowrap;
 }
 
 .hint {

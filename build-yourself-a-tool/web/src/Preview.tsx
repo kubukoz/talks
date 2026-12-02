@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { previewApi } from './api'
 import { bffGet } from './bff/client'
@@ -38,7 +38,7 @@ const predicateKinds: Record<PredicateKind, { label: string; defaultValue: strin
   kind: { label: 'Kind', defaultValue: 'ad' },
   speakerCountry: { label: 'Speaker country', defaultValue: 'PL' },
   speakerGender: { label: 'Speaker gender', defaultValue: 'female' },
-  hasTag: { label: 'Has tag', defaultValue: 'ai' },
+  hasTag: { label: 'Tag', defaultValue: 'ai' },
   conference: { label: 'Conference', defaultValue: 'Scalar 2026' },
   maxDurationSeconds: { label: 'Max duration (min)', defaultValue: '30' },
   speaker: { label: 'Speaker', defaultValue: 'Mateusz Kubuszok' },
@@ -82,13 +82,15 @@ const describePredicate = (predicate: ItemPredicate) => {
   return `is at most ${predicate.maxDurationSeconds / 60} min`
 }
 
-type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'follow' | 'onlyAfter' | 'atLeastOneIn' | 'differentSpeakers'
+type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'conditional' | 'halt' | 'allowAll' | 'onlyAfter' | 'atLeastOneIn' | 'differentSpeakers'
 
 const ruleKinds: Record<RuleKind, string> = {
   noRepeats: 'No repeats',
   require: 'Require',
   spacing: 'Spacing',
-  follow: 'Follow',
+  conditional: 'If / then',
+  halt: 'Halt',
+  allowAll: 'Allow all',
   onlyAfter: 'Only after',
   atLeastOneIn: 'At least one in',
   differentSpeakers: 'Different speakers',
@@ -96,7 +98,15 @@ const ruleKinds: Record<RuleKind, string> = {
 
 const ruleKind = (rule: Rule): RuleKind => Object.keys(rule)[0] as RuleKind
 
-const describeRule = (rule: Rule) => {
+const describeRules = (rules: Rule[]) =>
+  rules.map((rule, i) => (
+    <Fragment key={i}>
+      {i > 0 && ', '}
+      {describeRule(rule)}
+    </Fragment>
+  ))
+
+const describeRule = (rule: Rule): ReactNode => {
   const description =
     'noRepeats' in rule ? (
       'No repeats'
@@ -115,10 +125,14 @@ const describeRule = (rule: Rule) => {
       <>
         At least one in every {rule.atLeastOneIn.n}: item that <span className="predicate">{describePredicate(rule.atLeastOneIn.item)}</span>
       </>
-    ) : 'follow' in rule ? (
+    ) : 'halt' in rule ? (
+      'Halt'
+    ) : 'allowAll' in rule ? (
+      'Allow all'
+    ) : 'conditional' in rule ? (
       <>
-        Right after an item that <span className="predicate">{describePredicate(rule.follow.after)}</span>: item that{' '}
-        <span className="predicate">{describePredicate(rule.follow.item)}</span>
+        If the previous item <span className="predicate">{describePredicate(rule.conditional.previous)}</span>: {describeRules(rule.conditional.matched)}; otherwise:{' '}
+        {describeRules(rule.conditional.otherwise)}
       </>
     ) : (
       <>
@@ -134,35 +148,38 @@ const describeRule = (rule: Rule) => {
   )
 }
 
+// Conditionals, halt and allow all never reject anything, so there's nothing to skip.
+const canSkip = (rule: Rule) => !('conditional' in rule || 'halt' in rule || 'allowAll' in rule)
+
 const isSkippable = (rule: Rule) =>
-  'noRepeats' in rule
-    ? rule.noRepeats.skippable
-    : 'differentSpeakers' in rule
-      ? rule.differentSpeakers.skippable
-    : 'require' in rule
-      ? rule.require.skippable
-      : 'follow' in rule
-        ? rule.follow.skippable
-        : 'onlyAfter' in rule
-          ? rule.onlyAfter.skippable
-        : 'atLeastOneIn' in rule
-          ? rule.atLeastOneIn.skippable
-        : rule.spacing.skippable
+  'conditional' in rule || 'halt' in rule || 'allowAll' in rule
+    ? false
+    : 'noRepeats' in rule
+      ? rule.noRepeats.skippable
+      : 'differentSpeakers' in rule
+        ? rule.differentSpeakers.skippable
+        : 'require' in rule
+          ? rule.require.skippable
+          : 'onlyAfter' in rule
+            ? rule.onlyAfter.skippable
+            : 'atLeastOneIn' in rule
+              ? rule.atLeastOneIn.skippable
+              : rule.spacing.skippable
 
 const withSkippable = (rule: Rule, skippable: boolean): Rule =>
-  'noRepeats' in rule
-    ? { noRepeats: { ...rule.noRepeats, skippable } }
-    : 'differentSpeakers' in rule
-      ? { differentSpeakers: { ...rule.differentSpeakers, skippable } }
-    : 'require' in rule
-      ? { require: { ...rule.require, skippable } }
-      : 'follow' in rule
-        ? { follow: { ...rule.follow, skippable } }
-        : 'onlyAfter' in rule
-          ? { onlyAfter: { ...rule.onlyAfter, skippable } }
-        : 'atLeastOneIn' in rule
-          ? { atLeastOneIn: { ...rule.atLeastOneIn, skippable } }
-        : { spacing: { ...rule.spacing, skippable } }
+  'conditional' in rule || 'halt' in rule || 'allowAll' in rule
+    ? rule
+    : 'noRepeats' in rule
+      ? { noRepeats: { ...rule.noRepeats, skippable } }
+      : 'differentSpeakers' in rule
+        ? { differentSpeakers: { ...rule.differentSpeakers, skippable } }
+        : 'require' in rule
+          ? { require: { ...rule.require, skippable } }
+          : 'onlyAfter' in rule
+            ? { onlyAfter: { ...rule.onlyAfter, skippable } }
+            : 'atLeastOneIn' in rule
+              ? { atLeastOneIn: { ...rule.atLeastOneIn, skippable } }
+              : { spacing: { ...rule.spacing, skippable } }
 
 const newRule = (kind: RuleKind, skippable: boolean): Rule => {
   switch (kind) {
@@ -174,8 +191,18 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
       return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
       return { spacing: { skippable, n: 3, item: { speakerCountry: 'PL' as CountryCode } } }
-    case 'follow':
-      return { follow: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
+    case 'conditional':
+      return {
+        conditional: {
+          previous: { speaker: 'Mateusz Kubuszok' },
+          matched: [newRule('require', false), newRule('halt', false)],
+          otherwise: [newRule('allowAll', false)],
+        },
+      }
+    case 'halt':
+      return { halt: {} }
+    case 'allowAll':
+      return { allowAll: {} }
     case 'onlyAfter':
       return { onlyAfter: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
     case 'atLeastOneIn':
@@ -185,7 +212,7 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
 
 const positiveInt = (value: string) => Math.max(1, Number(value) || 1)
 
-type RuleField = 'enabled' | 'skippable' | 'n' | 'offset' | 'predicateKind' | 'predicateValue' | 'afterKind' | 'afterValue'
+type RuleField = 'enabled' | 'skippable' | 'n' | 'offset' | 'predicateKind' | 'predicateValue' | 'afterKind' | 'afterValue' | 'matched' | 'otherwise'
 
 // How a rule in one compared config differs from its counterpart in the other.
 type RuleDiff = { unmatched: boolean; fields: RuleField[] }
@@ -203,7 +230,12 @@ const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
     else if (predicateValue(pa) !== predicateValue(pb)) fields.push(value)
   }
   comparePredicates(rulePredicate(a.rule), rulePredicate(b.rule), 'predicateKind', 'predicateValue')
-  if ('follow' in a.rule && 'follow' in b.rule) comparePredicates(a.rule.follow.after, b.rule.follow.after, 'afterKind', 'afterValue')
+  if ('conditional' in a.rule && 'conditional' in b.rule) {
+    const [ca, cb] = [a.rule.conditional, b.rule.conditional]
+    comparePredicates(ca.previous, cb.previous, 'afterKind', 'afterValue')
+    if (canonical(ca.matched) !== canonical(cb.matched)) fields.push('matched')
+    if (canonical(ca.otherwise) !== canonical(cb.otherwise)) fields.push('otherwise')
+  }
   if ('onlyAfter' in a.rule && 'onlyAfter' in b.rule)
     comparePredicates(a.rule.onlyAfter.after, b.rule.onlyAfter.after, 'afterKind', 'afterValue')
   return fields
@@ -247,18 +279,16 @@ const PredicateEditor = ({
   predicate,
   onChange,
   diff,
-  label = 'Item',
   fields = ['predicateKind', 'predicateValue'],
 }: {
   predicate: ItemPredicate
   onChange: (predicate: ItemPredicate) => void
   diff: RuleDiff | undefined
-  label?: string
   // Which rule fields this editor shows, for highlighting differences between compared configs.
   fields?: [RuleField, RuleField]
 }) => (
   <div className="row predicate">
-    <span className="label">{label}</span>
+    <span className="label">Item with</span>
     <select
       className={differs(diff, fields[0])}
       value={predicateKind(predicate)}
@@ -375,6 +405,189 @@ const CopyJsonButton = ({ value }: { value: unknown }) => {
   )
 }
 
+type RuleFieldsProps = { rule: Rule; onChange: (rule: Rule) => void; diff: RuleDiff | undefined }
+
+const RuleKindFields = ({ rule, onChange, diff }: RuleFieldsProps) => (
+  <>
+    <select value={ruleKind(rule)} onChange={(e) => onChange(newRule(e.target.value as RuleKind, isSkippable(rule)))}>
+      {(Object.keys(ruleKinds) as RuleKind[]).map((kind) => (
+        <option key={kind} value={kind}>
+          {ruleKinds[kind]}
+        </option>
+      ))}
+    </select>
+    {canSkip(rule) && (
+      <label className={`check ${differs(diff, 'skippable')}`}>
+        <input type="checkbox" checked={isSkippable(rule)} onChange={(e) => onChange(withSkippable(rule, e.target.checked))} />
+        skippable
+      </label>
+    )}
+  </>
+)
+
+// The rules in one branch of a conditional.
+const BranchEditor = ({
+  rules,
+  onChange,
+  className,
+}: {
+  rules: Rule[]
+  onChange: (rules: Rule[]) => void
+  className: string
+}) => (
+  <div className={`branch ${className}`}>
+    {rules.map((rule, i) => {
+      const update = (next: Rule) => onChange(rules.map((r, j) => (j === i ? next : r)))
+      return (
+        <Fragment key={i}>
+          <div className="row">
+            <RuleKindFields rule={rule} onChange={update} diff={undefined} />
+            <span className="spacer" />
+            <button className="icon" onClick={() => onChange(rules.filter((_, j) => j !== i))} aria-label="Remove">
+              ✕
+            </button>
+          </div>
+          <RuleFields rule={rule} onChange={update} diff={undefined} />
+        </Fragment>
+      )
+    })}
+    <div className="row">
+      <button className="secondary" onClick={() => onChange([...rules, newRule('allowAll', false)])}>
+        Add rule
+      </button>
+    </div>
+  </div>
+)
+
+const RuleFields = ({ rule, onChange, diff }: RuleFieldsProps) => (
+  <>
+    {'require' in rule && (
+      <>
+        <div className="row">
+          <span className="hint">Only allow</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.require.item}
+          onChange={(item) => onChange({ require: { ...rule.require, item } })}
+          diff={diff}
+        />
+      </>
+    )}
+    {'spacing' in rule && (
+      <>
+        <div className="row">
+          <span className="hint">Play</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.spacing.item}
+          onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
+          diff={diff}
+        />
+        <div className="row">
+          <span className="hint">exactly every</span>
+          <input
+            className={differs(diff, 'n')}
+            type="number"
+            min={1}
+            value={rule.spacing.n}
+            onChange={(e) => onChange({ spacing: { ...rule.spacing, n: positiveInt(e.target.value) } })}
+          />
+          <span className="hint">positions</span>
+        </div>
+        <div className="row">
+          <span className="hint">starting at position</span>
+          <input
+            className={differs(diff, 'offset')}
+            type="number"
+            min={1}
+            placeholder="any"
+            title="Empty: the spacing starts once a match has played"
+            value={rule.spacing.offset ?? ''}
+            onChange={(e) =>
+              onChange({
+                spacing: { ...rule.spacing, offset: e.target.value === '' ? undefined : positiveInt(e.target.value) },
+              })
+            }
+          />
+        </div>
+      </>
+    )}
+    {'atLeastOneIn' in rule && (
+      <>
+        <div className="row">
+          <span className="hint">Among any</span>
+          <input
+            className={differs(diff, 'n')}
+            type="number"
+            min={1}
+            value={rule.atLeastOneIn.n}
+            onChange={(e) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, n: positiveInt(e.target.value) } })}
+          />
+          <span className="hint">items of this kind in a row</span>
+        </div>
+        <div className="row">
+          <span className="hint">at least one must be</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.atLeastOneIn.item}
+          onChange={(item) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, item } })}
+          diff={diff}
+        />
+      </>
+    )}
+    {'conditional' in rule && (
+      <>
+        <div className="row">
+          <span className="hint">If the previous item was</span>
+        </div>
+        <PredicateEditor
+          fields={['afterKind', 'afterValue']}
+          predicate={rule.conditional.previous}
+          onChange={(previous) => onChange({ conditional: { ...rule.conditional, previous } })}
+          diff={diff}
+        />
+        <div className="row">
+          <span className="hint">then</span>
+        </div>
+        <BranchEditor
+          rules={rule.conditional.matched}
+          onChange={(matched) => onChange({ conditional: { ...rule.conditional, matched } })}
+          className={differs(diff, 'matched')}
+        />
+        <div className="row">
+          <span className="hint">otherwise</span>
+        </div>
+        <BranchEditor
+          rules={rule.conditional.otherwise}
+          onChange={(otherwise) => onChange({ conditional: { ...rule.conditional, otherwise } })}
+          className={differs(diff, 'otherwise')}
+        />
+      </>
+    )}
+    {'onlyAfter' in rule && (
+      <>
+        <div className="row">
+          <span className="hint">Only allow</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.onlyAfter.item}
+          onChange={(item) => onChange({ onlyAfter: { ...rule.onlyAfter, item } })}
+          diff={diff}
+        />
+        <div className="row">
+          <span className="hint">after</span>
+        </div>
+        <PredicateEditor
+          fields={['afterKind', 'afterValue']}
+          predicate={rule.onlyAfter.after}
+          onChange={(after) => onChange({ onlyAfter: { ...rule.onlyAfter, after } })}
+          diff={diff}
+        />
+      </>
+    )}
+  </>
+)
+
 const RuleEditor = ({
   rule,
   onChange,
@@ -426,17 +639,7 @@ const RuleEditor = ({
         title={enabled ? 'Disable rule' : 'Enable rule'}
         aria-label="Enabled"
       />
-      <select value={ruleKind(rule)} onChange={(e) => onChange(newRule(e.target.value as RuleKind, isSkippable(rule)))}>
-        {(Object.keys(ruleKinds) as RuleKind[]).map((kind) => (
-          <option key={kind} value={kind}>
-            {ruleKinds[kind]}
-          </option>
-        ))}
-      </select>
-      <label className={`check ${differs(diff, 'skippable')}`}>
-        <input type="checkbox" checked={isSkippable(rule)} onChange={(e) => onChange(withSkippable(rule, e.target.checked))} />
-        skippable
-      </label>
+      <RuleKindFields rule={rule} onChange={onChange} diff={diff} />
       <span className="spacer" />
       <CopyJsonButton value={rule} />
     </div>
@@ -452,111 +655,7 @@ const RuleEditor = ({
         ✕
       </button>
     </div>
-    {'require' in rule && (
-      <>
-        <PredicateEditor
-          predicate={rule.require.item}
-          onChange={(item) => onChange({ require: { ...rule.require, item } })}
-          diff={diff}
-        />
-      </>
-    )}
-    {'spacing' in rule && (
-      <>
-        <div className="row">
-          <span className="label">Gap</span>
-          <input
-            className={differs(diff, 'n')}
-            type="number"
-            min={1}
-            value={rule.spacing.n}
-            onChange={(e) => onChange({ spacing: { ...rule.spacing, n: positiveInt(e.target.value) } })}
-          />
-          <span className="hint">matches exactly this far apart</span>
-        </div>
-        <div className="row">
-          <span className="label">Offset</span>
-          <input
-            className={differs(diff, 'offset')}
-            type="number"
-            min={1}
-            placeholder="none"
-            value={rule.spacing.offset ?? ''}
-            onChange={(e) =>
-              onChange({
-                spacing: { ...rule.spacing, offset: e.target.value === '' ? undefined : positiveInt(e.target.value) },
-              })
-            }
-          />
-          <span className="hint">first match is due here; empty: spacing starts once one plays</span>
-        </div>
-        <PredicateEditor
-          predicate={rule.spacing.item}
-          onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
-          diff={diff}
-        />
-      </>
-    )}
-    {'atLeastOneIn' in rule && (
-      <>
-        <div className="row">
-          <span className="label">Window</span>
-          <input
-            className={differs(diff, 'n')}
-            type="number"
-            min={1}
-            value={rule.atLeastOneIn.n}
-            onChange={(e) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, n: positiveInt(e.target.value) } })}
-          />
-          <span className="hint">any this many items of the kind in a row hold at least one match</span>
-        </div>
-        <PredicateEditor
-          predicate={rule.atLeastOneIn.item}
-          onChange={(item) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, item } })}
-          diff={diff}
-        />
-      </>
-    )}
-    {'follow' in rule && (
-      <>
-        <PredicateEditor
-          label="After"
-          fields={['afterKind', 'afterValue']}
-          predicate={rule.follow.after}
-          onChange={(after) => onChange({ follow: { ...rule.follow, after } })}
-          diff={diff}
-        />
-        <PredicateEditor
-          label="Then"
-          predicate={rule.follow.item}
-          onChange={(item) => onChange({ follow: { ...rule.follow, item } })}
-          diff={diff}
-        />
-        <div className="row">
-          <span className="hint">When it applies, the rules after it are not evaluated</span>
-        </div>
-      </>
-    )}
-    {'onlyAfter' in rule && (
-      <>
-        <PredicateEditor
-          label="Item"
-          predicate={rule.onlyAfter.item}
-          onChange={(item) => onChange({ onlyAfter: { ...rule.onlyAfter, item } })}
-          diff={diff}
-        />
-        <PredicateEditor
-          label="After"
-          fields={['afterKind', 'afterValue']}
-          predicate={rule.onlyAfter.after}
-          onChange={(after) => onChange({ onlyAfter: { ...rule.onlyAfter, after } })}
-          diff={diff}
-        />
-        <div className="row">
-          <span className="hint">Rejects matching items until an item matching "After" has played</span>
-        </div>
-      </>
-    )}
+    <RuleFields rule={rule} onChange={onChange} diff={diff} />
   </li>
 )
 
@@ -734,8 +833,6 @@ const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
     ? rule.require.item
     : 'spacing' in rule
       ? rule.spacing.item
-      : 'follow' in rule
-        ? rule.follow.item
         : 'onlyAfter' in rule
           ? rule.onlyAfter.item
         : 'atLeastOneIn' in rule
