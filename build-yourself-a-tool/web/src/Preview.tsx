@@ -1111,7 +1111,22 @@ const StepView = ({
           step.evaluations.map((evaluation) => (
             <table key={evaluation.kind}>
               <caption>
-                {ruleSetLabels[evaluation.kind]} · {evaluation.matching.length} matching
+                {evaluation.matching.length === 0 ? (
+                  `${ruleSetLabels[evaluation.kind]} · 0 matching`
+                ) : (
+                  <details>
+                    <summary>
+                      {ruleSetLabels[evaluation.kind]} · {evaluation.matching.length} matching
+                    </summary>
+                    <ul>
+                      {evaluation.matching.map((item) => (
+                        <li key={item.id}>
+                          <PreviewedItem item={item} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </caption>
               <thead>
                 <tr>
