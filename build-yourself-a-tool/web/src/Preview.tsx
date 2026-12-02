@@ -20,6 +20,8 @@ import {
   ItemKindSchema,
   type ItemPredicate,
   type ItemRef,
+  PreviewInputSchema,
+  PreviewOutputSchema,
   type PreviewInput,
   type PreviewOutput,
   type PlaylistItem,
@@ -54,7 +56,7 @@ const makePredicate = (kind: PredicateKind, value: string): ItemPredicate => {
     case 'speakerCountry':
       return { speakerCountry: value.toUpperCase() as CountryCode }
     case 'speakerGender':
-      return { speakerGender: GenderSchema.catch('female').parse(value) }
+      return { speakerGender: value }
     case 'hasTag':
       return { hasTag: value }
     case 'conference':
@@ -282,20 +284,9 @@ const PredicateEditor = ({
           </option>
         ))}
       </select>
-    ) : 'speakerGender' in predicate ? (
-      <select
-        className={differs(diff, fields[1])}
-        value={predicate.speakerGender}
-        onChange={(e) => onChange({ speakerGender: GenderSchema.catch('female').parse(e.target.value) })}
-      >
-        {GenderSchema.options.map((gender) => (
-          <option key={gender} value={gender}>
-            {gender}
-          </option>
-        ))}
-      </select>
     ) : (
       <input
+        list={predicateKind(predicate) === 'speakerGender' ? 'known-genders' : undefined}
         className={differs(diff, fields[1])}
         type={predicateKind(predicate) === 'maxDurationSeconds' ? 'number' : 'text'}
         value={predicateValue(predicate)}
@@ -334,6 +325,18 @@ const SaveButton = ({ panes, seeds, disabled }: { panes: Pane[]; seeds: number[]
     </button>
   )
 }
+
+// Gender is an open enum: any value is allowed, these are just the ones the model names.
+const knownGenders = GenderSchema.options[0].options
+
+// Suggestions for the speaker gender input, rendered once per page.
+const KnownGenders = () => (
+  <datalist id="known-genders">
+    {knownGenders.map((gender) => (
+      <option key={gender} value={gender} />
+    ))}
+  </datalist>
+)
 
 // Copies a value as pretty-printed JSON, and says so for a moment.
 const CopyJsonButton = ({ value }: { value: unknown }) => {
@@ -1108,6 +1111,45 @@ const experimentDescriptions: Record<Experiment, string> = {
 
 const maxPanes = 2
 
+// What Save as JSON writes, and dropping a file onto the page loads: every call behind each compared playlist.
+export const SavedFileSchema = z.object({
+  playlists: z
+    .array(
+      z.object({
+        config: z.string().optional(),
+        calls: z.array(z.object({ request: PreviewInputSchema, response: PreviewOutputSchema })).min(1),
+      }),
+    )
+    .min(1)
+    .max(maxPanes),
+})
+
+export type SavedFile = z.infer<typeof SavedFileSchema>
+
+// A saved file restores the playlists as they were, without calling the backend. Its seeds come back frozen, so
+// the URL still regenerates the same calls.
+const fromSaved = (saved: SavedFile) => {
+  const panes: Pane[] = saved.playlists.map(({ calls }) => ({
+    rules: toRules(calls[0].request.rules),
+    experiments: calls[0].request.experiments ?? [],
+    entries: calls.flatMap((exchange) => exchange.response.trace.map((step) => ({ step, seed: exchange.request.seed, exchange }))),
+  }))
+  // Seeds are shared by the panes; one that ran out of items earlier made fewer calls.
+  const longest = saved.playlists.map(({ calls }) => calls).reduce((a, b) => (b.length > a.length ? b : a))
+  const callSeeds = longest.map(({ request }) => request.seed)
+  const first = saved.playlists[0].calls[0].request
+  return { seeds: callSeeds.join(', '), history: first.history, length: first.count, panes, callSeeds }
+}
+
+const fromUrl = () => {
+  const url = readUrl()
+  return {
+    ...url,
+    panes: url.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
+    callSeeds: [] as number[],
+  }
+}
+
 const paramPrefix = (index: number) => (index === 0 ? '' : 'compare-')
 
 const paneLabel = (index: number) => String.fromCharCode('A'.charCodeAt(0) + index)
@@ -1396,18 +1438,16 @@ const PaneView = ({
   )
 }
 
-export const Preview = ({ active }: { active: boolean }) => {
-  const [initial] = useState(readUrl)
+export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFile }) => {
+  const [initial] = useState(() => (loaded ? fromSaved(loaded) : fromUrl()))
   const [defaultRules, setDefaultRules] = useState<RuleSet>()
   const [items, setItems] = useState<PlaylistItem[]>()
-  const [panes, setPanes] = useState<Pane[]>(() =>
-    initial.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
-  )
+  const [panes, setPanes] = useState<Pane[]>(initial.panes)
   const [history, setHistory] = useState<ItemId[]>(initial.history)
   const [seedText, setSeedText] = useState(initial.seeds)
   const [length, setLength] = useState(initial.length)
   // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
-  const [callSeeds, setCallSeeds] = useState<number[]>([])
+  const [callSeeds, setCallSeeds] = useState<number[]>(initial.callSeeds)
   const [crafting, setCrafting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
@@ -1515,15 +1555,16 @@ export const Preview = ({ active }: { active: boolean }) => {
     }
   }
 
-  // Seeds from the URL reproduce the results they were frozen with, once the rules are known.
-  const autoGenerated = useRef(false)
+  // Seeds from the URL reproduce the results they were frozen with, once the rules are known. A loaded file already
+  // has its results.
+  const autoGenerated = useRef(loaded !== undefined)
   useEffect(() => {
     if (autoGenerated.current || !allRulesLoaded) return
     autoGenerated.current = true
-    const fromUrl = parseSeeds(initial.seeds)
-    if (!fromUrl || fromUrl.length === 0) return
-    setCallSeeds(fromUrl)
-    regenerateAll(fromUrl, history)
+    const urlSeeds = parseSeeds(initial.seeds)
+    if (!urlSeeds || urlSeeds.length === 0) return
+    setCallSeeds(urlSeeds)
+    regenerateAll(urlSeeds, history)
   })
 
   const nextSeed = (index: number) => (!seeds || seeds.length === 0 ? randomSeed() : seeds[Math.min(index, seeds.length - 1)])
@@ -1598,6 +1639,7 @@ export const Preview = ({ active }: { active: boolean }) => {
     <div
       className={`compare ${comparing ? 'comparing' : ''} ${mismatch ? (mismatch.resultPosition !== undefined ? 'results-differ' : 'trace-differs') : ''}`}
     >
+      <KnownGenders />
       <div className="shared">
         <section>
           <h2>Seeds</h2>

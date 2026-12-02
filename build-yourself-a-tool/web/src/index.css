@@ -1295,3 +1295,25 @@ button.icon.copy.failed {
 .rule-group:not([open]) > summary::before {
   content: '▸';
 }
+
+.drop-overlay {
+  position: fixed;
+  inset: 12px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg, #fff) 85%, transparent);
+  color: var(--fg);
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.drop-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -129,6 +129,7 @@ structure Speaker {
     gender: Gender
 }
 
+@alloy#openEnum
 enum Gender {
     FEMALE = "female"
     MALE = "male"
