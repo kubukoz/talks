@@ -1267,3 +1267,31 @@ button.icon.copy.failed {
 .rule-stats.skipped {
   color: var(--accent);
 }
+
+.header-count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.rule-group > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.rule-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rule-group > summary::before {
+  content: '▾';
+  color: var(--muted);
+  width: 10px;
+}
+
+.rule-group:not([open]) > summary::before {
+  content: '▸';
+}

@@ -20,6 +20,8 @@ import {
   ItemKindSchema,
   type ItemPredicate,
   type ItemRef,
+  type PreviewInput,
+  type PreviewOutput,
   type PlaylistItem,
 } from './generated'
 import { ItemRow, itemTitle } from './ItemRow'
@@ -302,6 +304,36 @@ const PredicateEditor = ({
     )}
   </div>
 )
+
+// The calls behind a preview, in order: Generate first, then each One more.
+const exchangesOf = (entries: Entry[]): Exchange[] =>
+  entries.reduce<Exchange[]>(
+    (exchanges, { exchange }) => (exchanges[exchanges.length - 1] === exchange ? exchanges : [...exchanges, exchange]),
+    [],
+  )
+
+// Downloads every request and response behind each compared preview as one JSON file.
+const SaveButton = ({ panes, seeds, disabled }: { panes: Pane[]; seeds: number[]; disabled: boolean }) => {
+  const save = () => {
+    const playlists = panes.map((pane, i) => ({
+      ...(panes.length > 1 ? { config: paneLabel(i) } : {}),
+      calls: exchangesOf(pane.entries),
+    }))
+    const blob = new Blob([JSON.stringify({ playlists }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `playlist-${seeds.join('-')}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <button className="secondary" onClick={save} disabled={disabled} title="Download every request and response behind the playlists as one JSON file">
+      Save as JSON
+    </button>
+  )
+}
 
 // Copies a value as pretty-printed JSON, and says so for a moment.
 const CopyJsonButton = ({ value }: { value: unknown }) => {
@@ -605,7 +637,10 @@ const EvaluationRow = ({
   </>
 )
 
-type Entry = { step: GenerationStep; seed: number }
+// One preview call as sent and as received. Every step a call produced points to the same object.
+type Exchange = { request: PreviewInput; response: PreviewOutput }
+
+type Entry = { step: GenerationStep; seed: number; exchange: Exchange }
 
 const itemKinds = ItemKindSchema.options
 
@@ -1127,14 +1162,16 @@ const writeUrl = (panes: Pane[], seeds: string, history: ItemId[], length: numbe
 const historyOf = (entries: Entry[]) => entries.flatMap(({ step }) => (step.item ? [step.item.id] : []))
 
 const execute = async (call: Call, base: ItemId[], entries: Entry[]): Promise<Entry[]> => {
-  const { trace } = await previewApi.preview({
+  const request: PreviewInput = {
     rules: call.rules,
     seed: call.seed,
     count: call.count,
     history: [...base, ...historyOf(entries)],
     experiments: call.experiments.length > 0 ? call.experiments : undefined,
-  })
-  return [...entries, ...trace.map((step) => ({ step, seed: call.seed }))]
+  }
+  const response = await previewApi.preview(request)
+  const exchange = { request, response }
+  return [...entries, ...response.trace.map((step) => ({ step, seed: call.seed, exchange }))]
 }
 
 // Make the calls in order. Once a call ends the sequence (nothing matched), later ones are skipped, as One more is.
@@ -1185,8 +1222,12 @@ const RuleList = ({
   }
 
   return (
-    <>
-      <h2>{ruleSetLabels[kind]}</h2>
+    <details className="rule-group" open>
+      <summary>
+        <h2>
+          {ruleSetLabels[kind]} <span className="header-count">{rules.length}</span>
+        </h2>
+      </summary>
       <ol className="rules">
         {rules.map(({ rule, enabled }, i) => (
           <RuleEditor
@@ -1213,7 +1254,7 @@ const RuleList = ({
           Reset to defaults
         </button>
       </div>
-    </>
+    </details>
   )
 }
 
@@ -1313,6 +1354,10 @@ const PaneView = ({
         </ul>
       </aside>
       <div className="results">
+        <h2>
+          Playlist <span className="header-count">{entries.filter(({ step }) => step.item).length}</span>
+          {base.length > 0 && entries.length > 0 && <span className="hint"> + {base.length} from history</span>}
+        </h2>
         {base.length > 0 && entries.length > 0 && (
           <ol className="items injected">
             {base.map((id, i) => {
@@ -1609,6 +1654,7 @@ export const Preview = ({ active }: { active: boolean }) => {
         >
           {frozen ? 'Seeds frozen' : 'Freeze seeds'}
         </button>
+        <SaveButton panes={panes} seeds={callSeeds} disabled={loading || !generated} />
         <span className="spacer" />
         {panes.length < maxPanes && (
           <button className="secondary" onClick={compare} disabled={loading}>
