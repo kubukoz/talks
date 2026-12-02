@@ -1256,3 +1256,14 @@ button.icon.copy.failed {
   color: var(--muted);
   margin-bottom: 2px;
 }
+
+.rule-stats {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+
+.rule-stats.skipped {
+  color: var(--accent);
+}

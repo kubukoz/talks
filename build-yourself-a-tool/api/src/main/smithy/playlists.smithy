@@ -125,6 +125,13 @@ structure Speaker {
     name: String
 
     country: CountryCode
+
+    gender: Gender
+}
+
+enum Gender {
+    FEMALE = "female"
+    MALE = "male"
 }
 
 @pattern("^[A-Z]{2}$")

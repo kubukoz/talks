@@ -11,6 +11,8 @@ union Rule {
     spacing: Spacing
     follow: Follow
     onlyAfter: OnlyAfter
+    atLeastOneIn: AtLeastOneIn
+    differentSpeakers: DifferentSpeakers
 }
 
 /// The rules for each kind of item. After a talk, the ad rules pick an ad if they can;
@@ -34,6 +36,9 @@ structure Skippable {
 }
 
 structure NoRepeats with [Skippable] {}
+
+/// A talk can't share a speaker with the talk before it. Ads in between don't break the run, and ads are never rejected.
+structure DifferentSpeakers with [Skippable] {}
 
 structure Requirement with [Skippable] {
     @required
@@ -64,6 +69,17 @@ structure Follow with [Skippable] {
     item: ItemPredicate
 }
 
+/// Among any `n` consecutive items of this kind, at least one matches `item`: when the last `n - 1` items of
+/// this kind (ads and talks are counted separately) had no match, the next one must match. Otherwise it does nothing.
+structure AtLeastOneIn with [Skippable] {
+    @required
+    @range(min: 1)
+    n: Integer
+
+    @required
+    item: ItemPredicate
+}
+
 /// Items matching `item` are rejected until an item matching `after` has played; from then on it does nothing.
 structure OnlyAfter with [Skippable] {
     @required
@@ -77,6 +93,9 @@ union ItemPredicate {
     kind: ItemKind
 
     speakerCountry: CountryCode
+
+    /// A talk with a speaker of this gender.
+    speakerGender: Gender
 
     hasTag: String
 

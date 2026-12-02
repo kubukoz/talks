@@ -32,7 +32,7 @@ const TalkBody = ({ talk, highlight }: { talk: Talk; highlight?: ItemPredicate }
         </a>
       </div>
       <div className="meta">
-        <span className={hit(highlight !== undefined && ('speakerCountry' in highlight || 'speaker' in highlight))}>
+        <span className={hit(highlight !== undefined && ('speakerCountry' in highlight || 'speakerGender' in highlight || 'speaker' in highlight))}>
           {talk.speakers.map((speaker) => speaker.name).join(', ')}
         </span>{' '}
         · <span className={hit(highlight !== undefined && 'conference' in highlight)}>{talk.conference}</span> ·{' '}

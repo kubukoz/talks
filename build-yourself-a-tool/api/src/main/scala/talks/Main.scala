@@ -8,6 +8,7 @@ import org.http4s.server.Router
 import org.http4s.server.staticcontent.resourceServiceBuilder
 import smithy4s.http4s.SimpleRestJsonBuilder
 import talks.api.CountryCode
+import talks.api.Gender
 import talks.api.ItemKind
 import talks.api.ItemPredicate
 import talks.api.Rule
@@ -21,14 +22,17 @@ object Main extends IOApp.Simple {
       given RuleRepository = RuleRepository.const(
         RuleSet(
           talks = List(
-            Rule.NoRepeats(skippable = true),
+            Rule.NoRepeats(),
+            Rule.DifferentSpeakers(),
+            Rule.AtLeastOneIn(5, ItemPredicate.speakerGender(Gender.FEMALE)),
             Rule.Spacing(2, ItemPredicate.hasTag("ai"), skippable = true),
             Rule.Spacing(3, ItemPredicate.speakerCountry(CountryCode("PL")), skippable = true),
             // Last and skippable: when the rules above leave only longer talks, one of those plays.
-            Rule.Requirement(ItemPredicate.maxDurationSeconds(30 * 60), skippable = true),
+            Rule.Requirement(ItemPredicate.maxDurationSeconds(35 * 60), skippable = true),
           ),
           ads = List(
             Rule.NoRepeats(),
+            Rule.DifferentSpeakers(),
             Rule.OnlyAfter(
               after = ItemPredicate.speaker("Mateusz Kubuszok"),
               item = ItemPredicate.author("kubuszok"),

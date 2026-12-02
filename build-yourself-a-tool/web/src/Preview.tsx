@@ -5,6 +5,7 @@ import { CraftHistory } from './CraftHistory'
 import { DiffCells } from './Diff'
 import {
   ExperimentSchema,
+  GenderSchema,
   RuleSetSchema,
   UnexpectedResponseError,
   type CountryCode,
@@ -26,11 +27,12 @@ import { PreviewedItem } from './PreviewedItem'
 
 const defaultLength = 10
 
-type PredicateKind = 'kind' | 'speakerCountry' | 'hasTag' | 'conference' | 'maxDurationSeconds' | 'speaker' | 'author'
+type PredicateKind = 'kind' | 'speakerCountry' | 'speakerGender' | 'hasTag' | 'conference' | 'maxDurationSeconds' | 'speaker' | 'author'
 
 const predicateKinds: Record<PredicateKind, { label: string; defaultValue: string }> = {
   kind: { label: 'Kind', defaultValue: 'ad' },
   speakerCountry: { label: 'Speaker country', defaultValue: 'PL' },
+  speakerGender: { label: 'Speaker gender', defaultValue: 'female' },
   hasTag: { label: 'Has tag', defaultValue: 'ai' },
   conference: { label: 'Conference', defaultValue: 'Scalar 2026' },
   maxDurationSeconds: { label: 'Max duration (min)', defaultValue: '30' },
@@ -49,6 +51,8 @@ const makePredicate = (kind: PredicateKind, value: string): ItemPredicate => {
       return { kind: ItemKindSchema.catch('ad').parse(value) }
     case 'speakerCountry':
       return { speakerCountry: value.toUpperCase() as CountryCode }
+    case 'speakerGender':
+      return { speakerGender: GenderSchema.catch('female').parse(value) }
     case 'hasTag':
       return { hasTag: value }
     case 'conference':
@@ -65,6 +69,7 @@ const makePredicate = (kind: PredicateKind, value: string): ItemPredicate => {
 const describePredicate = (predicate: ItemPredicate) => {
   if ('kind' in predicate) return predicate.kind === 'ad' ? 'is an ad' : 'is a talk'
   if ('speakerCountry' in predicate) return `has a speaker from ${predicate.speakerCountry}`
+  if ('speakerGender' in predicate) return `has a ${predicate.speakerGender} speaker`
   if ('hasTag' in predicate) return `is tagged "${predicate.hasTag}"`
   if ('conference' in predicate) return `is from ${predicate.conference}`
   if ('speaker' in predicate) return `has ${predicate.speaker} as a speaker`
@@ -72,7 +77,7 @@ const describePredicate = (predicate: ItemPredicate) => {
   return `is at most ${predicate.maxDurationSeconds / 60} min`
 }
 
-type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'follow' | 'onlyAfter'
+type RuleKind = 'noRepeats' | 'require' | 'spacing' | 'follow' | 'onlyAfter' | 'atLeastOneIn' | 'differentSpeakers'
 
 const ruleKinds: Record<RuleKind, string> = {
   noRepeats: 'No repeats',
@@ -80,6 +85,8 @@ const ruleKinds: Record<RuleKind, string> = {
   spacing: 'Spacing',
   follow: 'Follow',
   onlyAfter: 'Only after',
+  atLeastOneIn: 'At least one in',
+  differentSpeakers: 'Different speakers',
 }
 
 const ruleKind = (rule: Rule): RuleKind => Object.keys(rule)[0] as RuleKind
@@ -88,6 +95,8 @@ const describeRule = (rule: Rule) => {
   const description =
     'noRepeats' in rule ? (
       'No repeats'
+    ) : 'differentSpeakers' in rule ? (
+      'No speaker twice in a row'
     ) : 'require' in rule ? (
       <>
         Every item <span className="predicate">{describePredicate(rule.require.item)}</span>
@@ -96,6 +105,10 @@ const describeRule = (rule: Rule) => {
       <>
         No item that <span className="predicate">{describePredicate(rule.onlyAfter.item)}</span> until an item that{' '}
         <span className="predicate">{describePredicate(rule.onlyAfter.after)}</span> has played
+      </>
+    ) : 'atLeastOneIn' in rule ? (
+      <>
+        At least one in every {rule.atLeastOneIn.n}: item that <span className="predicate">{describePredicate(rule.atLeastOneIn.item)}</span>
       </>
     ) : 'follow' in rule ? (
       <>
@@ -119,29 +132,39 @@ const describeRule = (rule: Rule) => {
 const isSkippable = (rule: Rule) =>
   'noRepeats' in rule
     ? rule.noRepeats.skippable
+    : 'differentSpeakers' in rule
+      ? rule.differentSpeakers.skippable
     : 'require' in rule
       ? rule.require.skippable
       : 'follow' in rule
         ? rule.follow.skippable
         : 'onlyAfter' in rule
           ? rule.onlyAfter.skippable
+        : 'atLeastOneIn' in rule
+          ? rule.atLeastOneIn.skippable
         : rule.spacing.skippable
 
 const withSkippable = (rule: Rule, skippable: boolean): Rule =>
   'noRepeats' in rule
     ? { noRepeats: { ...rule.noRepeats, skippable } }
+    : 'differentSpeakers' in rule
+      ? { differentSpeakers: { ...rule.differentSpeakers, skippable } }
     : 'require' in rule
       ? { require: { ...rule.require, skippable } }
       : 'follow' in rule
         ? { follow: { ...rule.follow, skippable } }
         : 'onlyAfter' in rule
           ? { onlyAfter: { ...rule.onlyAfter, skippable } }
+        : 'atLeastOneIn' in rule
+          ? { atLeastOneIn: { ...rule.atLeastOneIn, skippable } }
         : { spacing: { ...rule.spacing, skippable } }
 
 const newRule = (kind: RuleKind, skippable: boolean): Rule => {
   switch (kind) {
     case 'noRepeats':
       return { noRepeats: { skippable } }
+    case 'differentSpeakers':
+      return { differentSpeakers: { skippable } }
     case 'require':
       return { require: { skippable, item: { hasTag: 'ai' } } }
     case 'spacing':
@@ -150,6 +173,8 @@ const newRule = (kind: RuleKind, skippable: boolean): Rule => {
       return { follow: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
     case 'onlyAfter':
       return { onlyAfter: { skippable, after: { speaker: 'Mateusz Kubuszok' }, item: { author: 'kubuszok' } } }
+    case 'atLeastOneIn':
+      return { atLeastOneIn: { skippable, n: 5, item: { speakerGender: 'female' } } }
   }
 }
 
@@ -165,6 +190,7 @@ const ruleFieldDiffs = (a: RuleEntry, b: RuleEntry): RuleField[] => {
   if (a.enabled !== b.enabled) fields.push('enabled')
   if (isSkippable(a.rule) !== isSkippable(b.rule)) fields.push('skippable')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.n !== b.rule.spacing.n) fields.push('n')
+  if ('atLeastOneIn' in a.rule && 'atLeastOneIn' in b.rule && a.rule.atLeastOneIn.n !== b.rule.atLeastOneIn.n) fields.push('n')
   if ('spacing' in a.rule && 'spacing' in b.rule && a.rule.spacing.offset !== b.rule.spacing.offset) fields.push('offset')
   const comparePredicates = (pa: ItemPredicate | undefined, pb: ItemPredicate | undefined, kind: RuleField, value: RuleField) => {
     if (!pa || !pb) return
@@ -254,6 +280,18 @@ const PredicateEditor = ({
           </option>
         ))}
       </select>
+    ) : 'speakerGender' in predicate ? (
+      <select
+        className={differs(diff, fields[1])}
+        value={predicate.speakerGender}
+        onChange={(e) => onChange({ speakerGender: GenderSchema.catch('female').parse(e.target.value) })}
+      >
+        {GenderSchema.options.map((gender) => (
+          <option key={gender} value={gender}>
+            {gender}
+          </option>
+        ))}
+      </select>
     ) : (
       <input
         className={differs(diff, fields[1])}
@@ -312,9 +350,12 @@ const RuleEditor = ({
   enabled,
   onToggle,
   diff,
+  stats,
 }: {
   rule: Rule
   enabled: boolean
+  // From the current preview; undefined when this rule wasn't evaluated there.
+  stats: RuleStats | undefined
   // How this rule differs from its counterpart in the other compared config, if comparing.
   diff: RuleDiff | undefined
   onToggle: (enabled: boolean) => void
@@ -332,6 +373,14 @@ const RuleEditor = ({
     onMouseLeave={() => onHover(undefined)}
   >
     <div className="rule-name">{describeRule(rule)}</div>
+    {stats && (
+      <div
+        className={`rule-stats ${stats.skipped > 0 ? 'skipped' : ''}`}
+        title="Across the steps in the current preview that evaluated this rule"
+      >
+        skipped {stats.skipped} of {stats.evaluated}
+      </div>
+    )}
     <div className="row">
       <input
         type="checkbox"
@@ -354,6 +403,9 @@ const RuleEditor = ({
       </label>
       <span className="spacer" />
       <CopyJsonButton value={rule} />
+    </div>
+    <div className="row">
+      <span className="spacer" />
       <button className="icon" onClick={onMoveUp} disabled={!onMoveUp} aria-label="Move up">
         ↑
       </button>
@@ -405,6 +457,26 @@ const RuleEditor = ({
         <PredicateEditor
           predicate={rule.spacing.item}
           onChange={(item) => onChange({ spacing: { ...rule.spacing, item } })}
+          diff={diff}
+        />
+      </>
+    )}
+    {'atLeastOneIn' in rule && (
+      <>
+        <div className="row">
+          <span className="label">Window</span>
+          <input
+            className={differs(diff, 'n')}
+            type="number"
+            min={1}
+            value={rule.atLeastOneIn.n}
+            onChange={(e) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, n: positiveInt(e.target.value) } })}
+          />
+          <span className="hint">any this many items of the kind in a row hold at least one match</span>
+        </div>
+        <PredicateEditor
+          predicate={rule.atLeastOneIn.item}
+          onChange={(item) => onChange({ atLeastOneIn: { ...rule.atLeastOneIn, item } })}
           diff={diff}
         />
       </>
@@ -564,6 +636,25 @@ const canonical = (value: unknown): string => {
 
 const sameHovered = (a: Hovered, b: Hovered) => a.kind === b.kind && canonical(a.rule) === canonical(b.rule)
 
+// How often each rule was evaluated, and skipped, across a preview's steps. Keyed by kind, then by canonical rule.
+type RuleStats = { evaluated: number; skipped: number }
+
+const ruleStatsOf = (entries: Entry[]): Record<ItemKind, Map<string, RuleStats>> => {
+  const stats: Record<ItemKind, Map<string, RuleStats>> = { talk: new Map(), ad: new Map() }
+  for (const { step } of entries)
+    for (const evaluation of step.evaluations)
+      for (const { rule, outcome } of evaluation.rules) {
+        const byRule = stats[evaluation.kind]
+        const key = canonical(rule)
+        const current = byRule.get(key) ?? { evaluated: 0, skipped: 0 }
+        byRule.set(key, {
+          evaluated: current.evaluated + 1,
+          skipped: current.skipped + (outcome === 'SKIPPED' ? 1 : 0),
+        })
+      }
+  return stats
+}
+
 const isHovered = (kind: ItemKind, rule: Rule, hovered: Hovered | undefined) =>
   hovered !== undefined && sameHovered(hovered, { kind, rule })
 
@@ -608,6 +699,8 @@ const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
         ? rule.follow.item
         : 'onlyAfter' in rule
           ? rule.onlyAfter.item
+        : 'atLeastOneIn' in rule
+          ? rule.atLeastOneIn.item
         : undefined
 
 const highlightFor = (step: GenerationStep, hovered: Hovered | undefined) => {
@@ -1068,12 +1161,14 @@ const RuleList = ({
   rules,
   defaults,
   diffs,
+  stats,
   hoveredRule,
   onHover,
   onChange,
 }: {
   kind: ItemKind
   rules: RuleEntry[]
+  stats: Map<string, RuleStats>
   defaults: Rule[] | undefined
   diffs: RuleDiff[] | undefined
   hoveredRule: Hovered | undefined
@@ -1099,6 +1194,7 @@ const RuleList = ({
             rule={rule}
             enabled={enabled}
             diff={diffs?.[i]}
+            stats={enabled ? stats.get(canonical(rule)) : undefined}
             onToggle={(next) => updateRule(i, { rule, enabled: next })}
             onChange={(next) => updateRule(i, { rule: next, enabled })}
             onRemove={() => onChange(rules.filter((_, j) => j !== i))}
@@ -1160,6 +1256,7 @@ const PaneView = ({
   // Local to the pane: a position in one compared config says nothing about the other's.
   const [referenced, setReferenced] = useHover(samePosition)
   const rules = pane.rules ?? { talk: [], ad: [] }
+  const stats = useMemo(() => ruleStatsOf(entries), [entries])
 
   return (
     <div className="preview">
@@ -1181,6 +1278,7 @@ const PaneView = ({
             rules={rules[kind]}
             defaults={defaultRules?.[ruleSetKeys[kind]]}
             diffs={ruleDiffs?.[kind]}
+            stats={stats[kind]}
             hoveredRule={hoveredRule}
             onHover={onHover}
             onChange={(next) => onChange({ ...pane, rules: { ...rules, [kind]: next } })}

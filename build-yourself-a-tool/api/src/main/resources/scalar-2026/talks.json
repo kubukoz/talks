@@ -36,7 +36,8 @@
     "title": "Automating API Busywork with Scala",
     "speakers": [
       {
-        "name": "Haemin Yoo"
+        "name": "Haemin Yoo",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=pOpb4YPLORk",
@@ -56,7 +57,8 @@
     "title": "Scala and TypeScript Synergy",
     "speakers": [
       {
-        "name": "Mihaela Gheorghe-Roman"
+        "name": "Mihaela Gheorghe-Roman",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=cZHSCTi1rqc",
@@ -136,7 +138,8 @@
     "title": "Navigating Scala’s AI Landscape",
     "speakers": [
       {
-        "name": "Priyanka Bose"
+        "name": "Priyanka Bose",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=sQ8hZ0CxJuY",
@@ -156,7 +159,8 @@
     "speakers": [
       {
         "name": "Magda Stożek",
-        "country": "PL"
+        "country": "PL",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=9MK8Z-du3Ao",

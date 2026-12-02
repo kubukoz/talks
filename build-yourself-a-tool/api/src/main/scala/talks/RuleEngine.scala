@@ -50,7 +50,7 @@ object RuleEngine {
 
         def evaluateRule(rule: Rule, remaining: List[PlaylistItem])
           : IO[(List[PlaylistItem], RuleEvaluation)] =
-          IO(applyRule(rule, remaining, history, position).run).timed.map {
+          IO(applyRule(kind, rule, remaining, history, position).run).timed.map {
             case (elapsed, (diagnostics, split)) =>
               val (matched, rejected) = split.getOrElse((remaining, Nil))
               val skippable = rule.skippable && !neverSkippable
@@ -166,6 +166,7 @@ object RuleEngine {
   private def number(value: Int): Document = Document.DNumber(BigDecimal(value))
 
   private def applyRule(
+    kind: ItemKind,
     rule: Rule,
     candidates: List[PlaylistItem],
     history: List[PlaylistItem],
@@ -194,6 +195,26 @@ object RuleEngine {
         val (fresh, repeats) = candidates.partition(item => !seen(item.id))
         context("alreadyPlayed" -> number(seen.size)).as((fresh, repeats).some)
 
+      case Rule.DifferentSpeakers(_) =>
+        history.lastIndexWhere(kindOf(_) == ItemKind.TALK) match {
+          case -1 => log("No talk has played yet, so this rule doesn't apply").as(None)
+          case index =>
+            val previous = history(index) match {
+              case talk: PlaylistItem.Talk => talk.speakers.map(_.name).toSet
+              case _: PlaylistItem.Ad      => Set.empty[String]
+            }
+            val (kept, rejected) = candidates.partition {
+              case talk: PlaylistItem.Talk => !talk.speakers.exists(speaker => previous(speaker.name))
+              case _: PlaylistItem.Ad      => true
+            }
+
+            context("lastMatchPosition" -> number(index + 1)) *>
+              log(
+                s"The previous talk, at position ${index + 1}, was by ${previous.toList.sorted.mkString(", ")}, so position $position needs a talk without them"
+              )
+                .as((kept, rejected).some)
+        }
+
       case Rule.Requirement(predicate, _) => expect(predicate, true)
 
       case Rule.Follow(after, predicate, _) =>
@@ -213,6 +234,32 @@ object RuleEngine {
             context("unlockedAtPosition" -> number(index + 1)) *>
               log(
                 s"An item that ${describe(after, true)} played at position ${index + 1}, so this rule no longer applies"
+              )
+                .as(None)
+        }
+
+      case Rule.AtLeastOneIn(n, predicate, _) =>
+        val sameKind = history.filter(kindOf(_) == kind)
+        val window = sameKind.takeRight(n - 1)
+        val start = sameKind.size - window.size + 1
+
+        window.lastIndexWhere(satisfies(predicate, _)) match {
+          case -1 if window.size == n - 1 =>
+            context("windowSize" -> number(window.size)) *>
+              log(
+                s"None of the last ${window.size} ${kind.stringValue}s ${describe(predicate, true)}, so this one must"
+              ) *>
+              expect(predicate, true)
+          case -1 =>
+            context("windowSize" -> number(window.size)) *>
+              log(
+                s"No ${kind.stringValue} so far ${describe(predicate, true)}, but only ${window.size} of the $n have played"
+              )
+                .as(None)
+          case index =>
+            context("lastMatchOfKind" -> number(start + index)) *>
+              log(
+                s"The ${ordinal(start + index)} ${kind.stringValue} ${describe(predicate, true)}, within the last ${n - 1}"
               )
                 .as(None)
         }
@@ -257,16 +304,20 @@ object RuleEngine {
   }
 
   // What a rule reads from each candidate. Follow and onlyAfter also look at the earlier items, but only their `item`
-  // is checked against the candidates. No repeats compares ids.
+  // is checked against the candidates. No repeats compares ids; different speakers compares speakers with the previous talk.
   private def attributesOf(rule: Rule): List[ItemAttribute] =
-    predicateOf(rule)
-      .fold(List(ItemAttribute.ID))(predicate => List(attributeOf(predicate)))
+    rule match {
+      case _: Rule.DifferentSpeakers => List(ItemAttribute.SPEAKER)
+      case _                         =>
+        predicateOf(rule).fold(List(ItemAttribute.ID))(predicate => List(attributeOf(predicate)))
+    }
 
   private def attributeOf(predicate: ItemPredicate): ItemAttribute =
     predicate match {
       case ItemPredicate.KindCase(_)               => ItemAttribute.KIND
       case ItemPredicate.HasTagCase(_)             => ItemAttribute.TAGS
       case ItemPredicate.SpeakerCountryCase(_)     => ItemAttribute.SPEAKER
+      case ItemPredicate.SpeakerGenderCase(_)      => ItemAttribute.SPEAKER
       case ItemPredicate.SpeakerCase(_)            => ItemAttribute.SPEAKER
       case ItemPredicate.ConferenceCase(_)         => ItemAttribute.CONFERENCE
       case ItemPredicate.MaxDurationSecondsCase(_) => ItemAttribute.DURATION
@@ -276,10 +327,12 @@ object RuleEngine {
   private def predicateOf(rule: Rule): Option[ItemPredicate] =
     rule match {
       case Rule.NoRepeats(_)                => None
+      case Rule.DifferentSpeakers(_)        => None
       case Rule.Requirement(predicate, _)   => Some(predicate)
       case Rule.Spacing(_, predicate, _, _) => Some(predicate)
       case Rule.Follow(_, predicate, _)     => Some(predicate)
       case Rule.OnlyAfter(_, predicate, _)  => Some(predicate)
+      case Rule.AtLeastOneIn(_, predicate, _) => Some(predicate)
     }
 
   // A follow rule that applied (and left something) decides the position on its own.
@@ -302,6 +355,11 @@ object RuleEngine {
           s"has a speaker from $country"
         else
           s"has no speaker from $country"
+      case ItemPredicate.SpeakerGenderCase(gender) =>
+        if (positive)
+          s"has a ${gender.stringValue} speaker"
+        else
+          s"has no ${gender.stringValue} speaker"
       case ItemPredicate.HasTagCase(tag) =>
         if (positive)
           s"is tagged \"$tag\""
@@ -341,6 +399,8 @@ object RuleEngine {
       case (ItemPredicate.HasTagCase(tag), _) => item.tags.contains(tag)
       case (ItemPredicate.SpeakerCountryCase(country), talk: PlaylistItem.Talk) =>
         talk.speakers.exists(_.country.contains(country))
+      case (ItemPredicate.SpeakerGenderCase(gender), talk: PlaylistItem.Talk) =>
+        talk.speakers.exists(_.gender.contains(gender))
       case (ItemPredicate.ConferenceCase(conference), talk: PlaylistItem.Talk) =>
         talk.conference == conference
       case (ItemPredicate.MaxDurationSecondsCase(max), talk: PlaylistItem.Talk) =>
@@ -352,6 +412,18 @@ object RuleEngine {
       // Ads take no time, so they fit any duration limit.
       case (ItemPredicate.MaxDurationSecondsCase(_), _: PlaylistItem.Ad) => true
       case (_, _: PlaylistItem.Ad)                                       => false
+    }
+
+  private def ordinal(n: Int): String =
+    n % 100 match {
+      case 11 | 12 | 13 => s"${n}th"
+      case _            =>
+        n % 10 match {
+          case 1 => s"${n}st"
+          case 2 => s"${n}nd"
+          case 3 => s"${n}rd"
+          case _ => s"${n}th"
+        }
     }
 
   private def kindOf(item: PlaylistItem): ItemKind =

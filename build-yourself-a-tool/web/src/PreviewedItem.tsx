@@ -23,7 +23,7 @@ const PreviewDetails = ({ preview, highlight }: { preview: ItemPreview; highligh
     <>
       <span className="preview-title">{preview.title}</span>
       <span className="meta preview-meta">
-        <span className={about(highlight, 'speakerCountry') ?? about(highlight, 'speaker')}>
+        <span className={about(highlight, 'speakerCountry') || about(highlight, 'speakerGender') || about(highlight, 'speaker')}>
           {preview.speakers.map((speaker) => (speaker.country ? `${speaker.name} (${speaker.country})` : speaker.name)).join(', ')}
         </span>{' '}
         · <span className={about(highlight, 'conference')}>{preview.conference}</span> ·{' '}

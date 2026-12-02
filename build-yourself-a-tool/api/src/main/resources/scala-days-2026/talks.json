@@ -181,7 +181,8 @@
     "title": "OSS & AI: How to support your project community",
     "speakers": [
       {
-        "name": "Hana Frluckaj"
+        "name": "Hana Frluckaj",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=7ALuDPqBpOg",
@@ -244,7 +245,8 @@
         "name": "Martin Odersky"
       },
       {
-        "name": "Nada Amin"
+        "name": "Nada Amin",
+        "gender": "female"
       },
       {
         "name": "Arman Bilge"
@@ -493,7 +495,8 @@
     "title": "Future of Programming",
     "speakers": [
       {
-        "name": "Nada Amin"
+        "name": "Nada Amin",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=bISIgO4x49A",
@@ -587,7 +590,8 @@
     "title": "On Folding",
     "speakers": [
       {
-        "name": "Johanna Odersky"
+        "name": "Johanna Odersky",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=dDjwdWIWfUg",
@@ -658,7 +662,8 @@
     "title": "Is metaprogramming just functional programming?",
     "speakers": [
       {
-        "name": "Kathryn Frid"
+        "name": "Kathryn Frid",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=ZXsh6jtuCFQ",
@@ -735,7 +740,8 @@
     "title": "Caching in Scala using Cats Ref",
     "speakers": [
       {
-        "name": "Katrina Petrevice"
+        "name": "Katrina Petrevice",
+        "gender": "female"
       }
     ],
     "url": "https://www.youtube.com/watch?v=UeOeN02HVWA",
