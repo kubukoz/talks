@@ -32,7 +32,6 @@ object Main extends IOApp.Simple {
           ),
           ads = List(
             Rule.NoRepeats(),
-            Rule.DifferentSpeakers(),
             Rule.OnlyAfter(
               after = ItemPredicate.speaker("Mateusz Kubuszok"),
               item = ItemPredicate.author("kubuszok"),
