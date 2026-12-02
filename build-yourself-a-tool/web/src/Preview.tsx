@@ -602,6 +602,14 @@ const MismatchView = ({
   )
 }
 
+// The earlier position a rule evaluation points back to (spacing's last match), if any.
+const lastMatchLabel = 'last match of hovered rule'
+
+const referencedPosition = (evaluation: RuleEvaluation): number | undefined => {
+  const position = evaluation.context.lastMatchPosition
+  return typeof position === 'number' ? position : undefined
+}
+
 const StepView = ({
   entry: { step, seed },
   hoveredRule,
@@ -610,11 +618,15 @@ const StepView = ({
   mismatch,
   resultMismatch,
   focusRequest,
+  referenced,
 }: {
   entry: Entry
   hoveredRule: Hovered | undefined
-  onHover: (hovered: Hovered | undefined) => void
+  // The position, if any, the hovered rule evaluation refers to.
+  onHover: (hovered: Hovered | undefined, referencedPosition?: number) => void
   onSeed: (seed: number) => void
+  // Whether a hovered rule evaluation refers to this step's position.
+  referenced: boolean
   // Set when this step holds the first trace mismatch between compared panes.
   mismatch: MismatchLocation | undefined
   // Whether this step is the first one whose picked item differs between compared panes.
@@ -647,7 +659,12 @@ const StepView = ({
     >
       <div className="card" onClick={onCardClick}>
         {step.item ? (
-          <ItemRow item={step.item} position={step.position} highlight={highlight.predicate} />
+          <ItemRow
+            item={step.item}
+            position={step.position}
+            highlight={highlight.predicate}
+            reference={referenced ? lastMatchLabel : undefined}
+          />
         ) : (
           <div className="item none">
             <span className="index">{step.position}</span>
@@ -689,7 +706,9 @@ const StepView = ({
                 <EvaluationRow
                   key={i}
                   evaluation={ruleEvaluation}
-                  onHover={(rule) => onHover(rule && { kind: evaluation.kind, rule })}
+                  onHover={(rule) =>
+                    rule ? onHover({ kind: evaluation.kind, rule }, referencedPosition(ruleEvaluation)) : onHover(undefined)
+                  }
                   hovered={isHovered(evaluation.kind, ruleEvaluation.rule, hoveredRule)}
                   mismatch={mismatch?.kind === evaluation.kind && mismatch.ruleIndex === i}
                 />
@@ -948,6 +967,8 @@ const PaneView = ({
   onSeed: (seed: number) => void
 }) => {
   const { entries } = pane
+  // Local to the pane: a position in one compared config says nothing about the other's.
+  const [referenced, setReferenced] = useState<number>()
   const rules = pane.rules ?? { talk: [], ad: [] }
 
   return (
@@ -1008,7 +1029,7 @@ const PaneView = ({
           <ol className="items injected">
             {base.map((id, i) => {
               const item = byId.get(id)
-              return item ? <ItemRow key={i} item={item} position={i + 1} /> : null
+              return item ? <ItemRow key={i} item={item} position={i + 1} reference={referenced === i + 1 ? lastMatchLabel : undefined} /> : null
             })}
           </ol>
         )}
@@ -1018,7 +1039,11 @@ const PaneView = ({
               key={i}
               entry={entry}
               hoveredRule={hoveredRule}
-              onHover={onHover}
+              onHover={(hovered, position) => {
+                onHover(hovered)
+                setReferenced(position)
+              }}
+              referenced={referenced === entry.step.position}
               onSeed={onSeed}
               mismatch={mismatch && mismatch.position === entry.step.position ? mismatch : undefined}
               resultMismatch={mismatch?.resultPosition === entry.step.position}

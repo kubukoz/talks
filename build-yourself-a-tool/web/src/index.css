@@ -1182,3 +1182,25 @@ main:has(.compare.comparing) {
   font-size: 12px;
   margin: 0;
 }
+
+/* The earlier position a hovered rule evaluation refers to (e.g. spacing's last match). */
+.item.referenced {
+  position: relative;
+  outline: 2px dashed color-mix(in srgb, var(--predicate) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Sits on the outline's top edge, so it never shifts the card's content. */
+.reference-label {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--predicate);
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--predicate) 55%, transparent);
+  pointer-events: none;
+}

@@ -67,12 +67,16 @@ export const ItemRow = ({
   item,
   position,
   highlight,
+  reference,
 }: {
   item: PlaylistItem
   position: number
   highlight?: ItemPredicate
+  // Set when something being hovered elsewhere points at this item; says what it is to that thing.
+  reference?: string
 }) => (
-  <div className={`item ${item.type}`}>
+  <div className={`item ${item.type} ${reference ? 'referenced' : ''}`}>
+    {reference && <span className="reference-label">{reference}</span>}
     <span className="index">{position}</span>
     {item.type === 'talk' ? <TalkBody talk={item} highlight={highlight} /> : <AdBody ad={item} highlight={highlight} />}
   </div>
