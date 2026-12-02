@@ -239,7 +239,25 @@
   {
     "id": "tCsp4kZz_RE",
     "title": "Does language choice even matter in the AI era?",
-    "speakers": [],
+    "speakers": [
+      {
+        "name": "Martin Odersky"
+      },
+      {
+        "name": "Nada Amin"
+      },
+      {
+        "name": "Arman Bilge"
+      },
+      {
+        "name": "Adam Warski",
+        "country": "PL"
+      },
+      {
+        "name": "Krzysztof Romanowski",
+        "country": "PL"
+      }
+    ],
     "url": "https://www.youtube.com/watch?v=tCsp4kZz_RE",
     "durationSeconds": 2465,
     "thumbnail": "thumbnails/tCsp4kZz_RE.jpg",
