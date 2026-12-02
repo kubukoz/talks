@@ -3,15 +3,17 @@
 // response shape they disagree on is a compile error.
 import type { ItemId, ItemKind } from '../generated'
 
-// What a hover card shows. Shaped for the UI, not a copy of the backend's item.
+// What a hover card shows. Shaped for the UI, not a copy of the backend's item: the fields a rule can be about stay
+// separate, so the card can highlight the one that matters.
 export type ItemPreview = {
   id: ItemId
-  kind: ItemKind
   title: string
-  subtitle: string
   imageUrl: string
   tags: string[]
-}
+} & (
+  | { kind: Extract<ItemKind, 'talk'>; speakers: { name: string; country?: string }[]; conference: string; durationSeconds: number }
+  | { kind: Extract<ItemKind, 'ad'>; slogan: string }
+)
 
 // Path pattern -> response.
 export type BffRoutes = {

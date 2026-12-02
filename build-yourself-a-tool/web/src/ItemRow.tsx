@@ -5,12 +5,16 @@ export const formatDuration = (seconds: number) =>
 
 export const itemTitle = (item: PlaylistItem) => (item.type === 'talk' ? item.title : item.name)
 
-const hit = (active: boolean) => (active ? 'hit' : undefined)
+export const hit = (active: boolean) => (active ? 'hit' : undefined)
+
+// Whether a tag is the one the predicate is about.
+export const tagHit = (tag: string, highlight: ItemPredicate | undefined) =>
+  hit(highlight !== undefined && 'hasTag' in highlight && highlight.hasTag === tag)
 
 const Tags = ({ tags, highlight }: { tags: string[]; highlight?: ItemPredicate }) => (
   <div className="tags">
     {tags.map((tag) => (
-      <span key={tag} className={hit(highlight !== undefined && 'hasTag' in highlight && highlight.hasTag === tag)}>
+      <span key={tag} className={tagHit(tag, highlight)}>
         {tag}
       </span>
     ))}

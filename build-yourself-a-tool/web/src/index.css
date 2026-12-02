@@ -1178,7 +1178,7 @@ main:has(.compare.comparing) {
   font-weight: 600;
 }
 
-.preview-subtitle {
+.preview-meta {
   font-size: 12px;
-  color: var(--muted);
+  margin: 0;
 }

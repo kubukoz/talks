@@ -116,5 +116,31 @@
       "json",
       "scala"
     ]
+  },
+  {
+    "id": "ad-chimney",
+    "name": "Chimney",
+    "slogan": "Case class to case class, without the boilerplate.",
+    "logo": "logos/chimney.svg",
+    "url": "https://github.com/scalalandio/chimney",
+    "tags": [
+      "auto-mapping",
+      "automatic-conversion",
+      "boilerplate",
+      "conversion",
+      "data-rewriting",
+      "derivation",
+      "generic-programming",
+      "jvm",
+      "macros",
+      "metaprogramming",
+      "scala",
+      "scala-library",
+      "scala-native",
+      "scala3",
+      "scalajs",
+      "transformation",
+      "type-mapping"
+    ]
   }
 ]

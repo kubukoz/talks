@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { bffGet } from './bff/client'
 import type { ItemPreview } from './bff/routes'
-import type { ItemId, ItemRef } from './generated'
+import type { ItemId, ItemPredicate, ItemRef } from './generated'
+import { formatDuration, hit, tagHit } from './ItemRow'
 
 // One request per item, shared by every place that shows it. Failures are dropped so they can be retried.
 const cache = new Map<ItemId, Promise<ItemPreview>>()
@@ -15,10 +16,35 @@ const loadPreview = (id: ItemId) => {
   return loading
 }
 
+const about = (highlight: ItemPredicate | undefined, field: string) => hit(highlight !== undefined && field in highlight)
+
+const PreviewDetails = ({ preview, highlight }: { preview: ItemPreview; highlight: ItemPredicate | undefined }) =>
+  preview.kind === 'talk' ? (
+    <>
+      <span className="preview-title">{preview.title}</span>
+      <span className="meta preview-meta">
+        <span className={about(highlight, 'speakerCountry')}>
+          {preview.speakers.map((speaker) => (speaker.country ? `${speaker.name} (${speaker.country})` : speaker.name)).join(', ')}
+        </span>{' '}
+        · <span className={about(highlight, 'conference')}>{preview.conference}</span> ·{' '}
+        <span className={about(highlight, 'maxDurationSeconds')}>{formatDuration(preview.durationSeconds)}</span>
+      </span>
+    </>
+  ) : (
+    <>
+      <span className="title-row">
+        <span className={`sponsored ${about(highlight, 'kind') ?? ''}`}>Ad</span>
+        <span className="preview-title">{preview.title}</span>
+      </span>
+      <span className="meta preview-meta">{preview.slogan}</span>
+    </>
+  )
+
 type Hover = { anchor: DOMRect; preview?: ItemPreview; failed?: boolean }
 
-// An item named in the trace. Hovering it fetches the full preview from the frontend's own backend.
-export const PreviewedItem = ({ item }: { item: ItemRef }) => {
+// An item named in the trace. Hovering it fetches the full preview from the frontend's own backend, with the part
+// `highlight` is about (e.g. the duration, for a duration rule) highlighted as in the playlist.
+export const PreviewedItem = ({ item, highlight }: { item: ItemRef; highlight?: ItemPredicate }) => {
   const [hover, setHover] = useState<Hover>()
   const ref = useRef<HTMLSpanElement>(null)
   // Ignores a preview that arrives after the pointer has left.
@@ -56,11 +82,12 @@ export const PreviewedItem = ({ item }: { item: ItemRef }) => {
                 <img src={hover.preview.imageUrl} alt="" />
               </span>
               <span className="preview-text">
-                <span className="preview-title">{hover.preview.title}</span>
-                <span className="preview-subtitle">{hover.preview.subtitle}</span>
+                <PreviewDetails preview={hover.preview} highlight={highlight} />
                 <span className="tags">
                   {hover.preview.tags.map((tag) => (
-                    <span key={tag}>{tag}</span>
+                    <span key={tag} className={tagHit(tag, highlight)}>
+                      {tag}
+                    </span>
                   ))}
                 </span>
               </span>

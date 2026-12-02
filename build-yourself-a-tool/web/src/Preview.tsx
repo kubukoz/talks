@@ -370,7 +370,7 @@ const EvaluationRow = ({
           <ul>
             {evaluation.rejected.map((item) => (
               <li key={item.id}>
-                <PreviewedItem item={item} />
+                <PreviewedItem item={item} highlight={rulePredicate(evaluation.rule)} />
               </li>
             ))}
           </ul>
@@ -667,7 +667,8 @@ const StepView = ({
             }}
           >
             {seed}
-          </button>
+          </button>{' '}
+          · <span title="How many items the randomizer picked from">{step.pickedFrom} {step.pickedFrom === 1 ? 'match' : 'matches'}</span>
         </summary>
         {step.evaluations.map((evaluation) => (
           <table key={evaluation.kind}>

@@ -12,6 +12,11 @@ structure GenerationStep {
     @required
     evaluations: [Evaluation]
 
+    /// How many items the randomizer picked from: what the rule set that made the pick left over.
+    /// Zero when nothing matched and the sequence ends here.
+    @required
+    pickedFrom: Integer
+
     @required
     durationNanos: Long
 }

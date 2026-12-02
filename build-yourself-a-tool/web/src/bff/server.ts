@@ -19,8 +19,6 @@ const conferences: Record<string, string> = {
 const readJson = async (path: string): Promise<unknown> =>
   JSON.parse(await readFile(`${resources}${path}`, 'utf-8'), (_, value) => (value === null ? undefined : value))
 
-const formatDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-
 // Read on every request, like a table would be. The records are validated with the schemas generated from
 // data.smithy, the same ones the Scala side reads them with.
 const previews = async (): Promise<Map<ItemId, ItemPreview>> => {
@@ -31,7 +29,9 @@ const previews = async (): Promise<Map<ItemId, ItemPreview>> => {
           id: talk.id,
           kind: 'talk',
           title: talk.title,
-          subtitle: `${talk.speakers.map((speaker) => speaker.name).join(', ')} · ${conference} · ${formatDuration(talk.durationSeconds)}`,
+          speakers: talk.speakers,
+          conference,
+          durationSeconds: talk.durationSeconds,
           imageUrl: `/api/thumbnails/${dir}/${talk.thumbnail}`,
           tags: talk.tags,
         }),
@@ -43,7 +43,7 @@ const previews = async (): Promise<Map<ItemId, ItemPreview>> => {
       id: ad.id,
       kind: 'ad',
       title: ad.name,
-      subtitle: ad.slogan,
+      slogan: ad.slogan,
       imageUrl: `/api/thumbnails/ads/${ad.logo}`,
       tags: ad.tags,
     }),

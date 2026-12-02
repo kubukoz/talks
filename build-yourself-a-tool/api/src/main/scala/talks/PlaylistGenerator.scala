@@ -24,6 +24,13 @@ trait PlaylistGenerator {
 
 object PlaylistGenerator {
 
+  // What filling one position took: the rule sets evaluated, the pick, and how many items it was picked from.
+  private final case class Attempt(
+    evaluations: List[Evaluation],
+    pick: Option[PlaylistItem],
+    pickedFrom: Int,
+  )
+
   private final case class State(
     history: List[PlaylistItem],
     steps: List[GenerationStep],
@@ -49,8 +56,7 @@ object PlaylistGenerator {
         }
 
         // Evaluates one rule set and picks from what it leaves, annotating the rules with whether the pick satisfies them.
-        def attempt(kind: ItemKind, history: List[PlaylistItem])
-          : IO[(Evaluation, Option[PlaylistItem])] = {
+        def attempt(kind: ItemKind, history: List[PlaylistItem]): IO[Attempt] = {
           val (rules, pool) =
             kind match {
               case ItemKind.TALK => (config.talks, talks)
@@ -74,29 +80,27 @@ object PlaylistGenerator {
                       })
                     }
 
-                  (annotated, pick)
+                  Attempt(List(annotated), pick, pickedFrom = matching.size)
                 }
           }
         }
 
         // An ad can only follow a talk: then the ad rules get the first go, and the talk rules only run if they pick nothing.
-        def pickNext(history: List[PlaylistItem]): IO[(List[Evaluation], Option[PlaylistItem])] = {
+        def pickNext(history: List[PlaylistItem]): IO[Attempt] = {
           val afterTalk = history.lastOption.exists(_.isInstanceOf[PlaylistItem.Talk])
 
           val ad =
             if (afterTalk)
-              attempt(ItemKind.AD, history).map { case (evaluation, pick) =>
-                (List(evaluation), pick)
-              }
+              attempt(ItemKind.AD, history)
             else
-              IO.pure((Nil, none[PlaylistItem]))
+              IO.pure(Attempt(Nil, none, pickedFrom = 0))
 
           ad.flatMap {
-            case (evaluations, Some(picked)) => IO.pure((evaluations, picked.some))
-            case (evaluations, None)         =>
-              attempt(ItemKind.TALK, history).map { case (evaluation, pick) =>
-                (evaluations :+ evaluation, pick)
-              }
+            case picked @ Attempt(_, Some(_), _) => IO.pure(picked)
+            case Attempt(adEvaluations, None, _) =>
+              attempt(ItemKind.TALK, history).map(talk =>
+                talk.copy(evaluations = adEvaluations ++ talk.evaluations)
+              )
           }
         }
 
@@ -104,15 +108,16 @@ object PlaylistGenerator {
           if (state.remaining <= 0) {
             IO.pure(state.steps.reverse.asRight[State])
           } else {
-            pickNext(state.history).timed.map { case (elapsed, (evaluations, item)) =>
+            pickNext(state.history).timed.map { case (elapsed, attempt) =>
               val step = GenerationStep(
                 position = state.history.size + 1,
-                item = item,
-                evaluations = evaluations,
+                item = attempt.pick,
+                evaluations = attempt.evaluations,
+                pickedFrom = attempt.pickedFrom,
                 durationNanos = elapsed.toNanos,
               )
 
-              item match {
+              attempt.pick match {
                 case None       => (step :: state.steps).reverse.asRight[State]
                 case Some(next) =>
                   State(state.history :+ next, step :: state.steps, state.remaining - 1)
