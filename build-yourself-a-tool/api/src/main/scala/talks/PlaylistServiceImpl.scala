@@ -12,7 +12,7 @@ import talks.api.PlaylistService
 
 object PlaylistServiceImpl {
 
-  private val playlistSize = 5
+  private val playlistSize = 50
 
   def instance(
     using generator: PlaylistGenerator,
