@@ -11,7 +11,7 @@ export type ItemPreview = {
   imageUrl: string
   tags: string[]
 } & (
-  | { kind: Extract<ItemKind, 'talk'>; speakers: { name: string; country?: string }[]; conference: string; durationSeconds: number }
+  | { kind: Extract<ItemKind, 'talk'>; speakers: { name: string; country?: string }[]; conference: string; durationSeconds: number; upcoming: boolean }
   | { kind: Extract<ItemKind, 'ad'>; author: string; slogan: string }
 )
 

@@ -21,7 +21,10 @@ const about = (highlight: ItemPredicate | undefined, field: string) => hit(highl
 const PreviewDetails = ({ preview, highlight }: { preview: ItemPreview; highlight: ItemPredicate | undefined }) =>
   preview.kind === 'talk' ? (
     <>
-      <span className="preview-title">{preview.title}</span>
+      <span className="title-row">
+        {preview.upcoming && <span className="upcoming">Upcoming</span>}
+        <span className="preview-title">{preview.title}</span>
+      </span>
       <span className="meta preview-meta">
         <span className={about(highlight, 'speakerCountry') || about(highlight, 'speakerGender') || about(highlight, 'speaker')}>
           {preview.speakers.map((speaker) => (speaker.country ? `${speaker.name} (${speaker.country})` : speaker.name)).join(', ')}

@@ -21,13 +21,16 @@ const Tags = ({ tags, highlight }: { tags: string[]; highlight?: ItemPredicate }
   </div>
 )
 
+const linkLabel = (talk: Talk) => (talk.upcoming ? 'See the agenda' : 'Watch on YouTube')
+
 const TalkBody = ({ talk, highlight }: { talk: Talk; highlight?: ItemPredicate }) => (
   <>
     <img src={talk.thumbnailUrl} alt="" />
     <div>
       <div className="title-row">
+        {talk.upcoming && <span className="upcoming">Upcoming</span>}
         <span className="title">{talk.title}</span>
-        <a className="play" href={talk.url} target="_blank" rel="noreferrer" title="Watch on YouTube" aria-label="Watch on YouTube">
+        <a className="play" href={talk.url} target="_blank" rel="noreferrer" title={linkLabel(talk)} aria-label={linkLabel(talk)}>
           ▶
         </a>
       </div>
@@ -100,6 +103,7 @@ export const ItemSummary = ({ item }: { item: PlaylistItem }) =>
       <div>
         <div className="name">{item.title}</div>
         <div className="meta">
+          {item.upcoming && 'Upcoming · '}
           {item.speakers.map((speaker) => speaker.name).join(', ')} · {item.conference} · {formatDuration(item.durationSeconds)}
         </div>
       </div>

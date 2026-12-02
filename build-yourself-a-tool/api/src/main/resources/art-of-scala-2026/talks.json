@@ -1,0 +1,148 @@
+[
+  {
+    "id": "art-of-scala-2026-teach-scala",
+    "title": "How is it to teach Scala?",
+    "speakers": [
+      {
+        "name": "Maciej Gorywoda",
+        "country": "PL"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "education"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-metals-version-2",
+    "title": "Metals Version 2!",
+    "speakers": [
+      {
+        "name": "Tomasz Godzik",
+        "country": "PL"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "metals",
+      "ide",
+      "tooling"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-build-yourself-a-tool",
+    "title": "Build yourself a tool, fool!",
+    "speakers": [
+      {
+        "name": "Jakub Kozłowski",
+        "country": "PL"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "tooling"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-ai-agents-safe",
+    "title": "Making AI agents safe with Scala",
+    "speakers": [
+      {
+        "name": "Łukasz Biały",
+        "country": "PL"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "ai",
+      "agents",
+      "security"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-fast-poker",
+    "title": "Fast Poker",
+    "speakers": [
+      {
+        "name": "Vasilii Alabugin"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-jetstream-kv",
+    "title": "Breaking JetStream KV before production does",
+    "speakers": [
+      {
+        "name": "Andrei Ivaniuk"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "testing"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-control-flow-llm-agents",
+    "title": "Who Owns the Control Flow? Building LLM Agents in Scala 3",
+    "speakers": [
+      {
+        "name": "Sławomir Śledź"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1800,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "ai",
+      "llm",
+      "agents",
+      "scala-3"
+    ],
+    "upcoming": true
+  },
+  {
+    "id": "art-of-scala-2026-cellar",
+    "title": "Cellar – a CLI for querying the API of any Maven JVM dependency",
+    "speakers": [
+      {
+        "name": "Jędrzej Rochala"
+      }
+    ],
+    "url": "https://artofscala.com/agenda/",
+    "durationSeconds": 1500,
+    "thumbnail": "thumbnails/placeholder.svg",
+    "abstract": null,
+    "tags": [
+      "tooling",
+      "jvm"
+    ],
+    "upcoming": true
+  }
+]

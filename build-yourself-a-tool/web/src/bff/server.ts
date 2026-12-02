@@ -13,6 +13,7 @@ const resources = fileURLToPath(new URL('../../../api/src/main/resources/', impo
 const conferences: Record<string, string> = {
   'scalar-2026': 'Scalar 2026',
   'scala-days-2026': 'Scala Days 2026',
+  'art-of-scala-2026': 'Art of Scala 2026',
 }
 
 // Smithy treats null as absent for optional fields (the data has `"abstract": null`); zod only accepts absent ones.
@@ -29,6 +30,7 @@ const allItems = async (): Promise<PlaylistItem[]> => {
           ...talk,
           type: 'talk',
           conference,
+          upcoming: talk.upcoming ?? false,
           thumbnailUrl: `/api/thumbnails/${dir}/${thumbnail}`,
         }),
       ),
@@ -51,6 +53,7 @@ const toPreview = (item: PlaylistItem): ItemPreview =>
         durationSeconds: item.durationSeconds,
         imageUrl: item.thumbnailUrl,
         tags: item.tags,
+        upcoming: item.upcoming,
       }
     : {
         id: item.id,

@@ -21,6 +21,7 @@ object ItemRepository {
   private val conferences: List[(String, String)] = List(
     "scalar-2026" -> "Scalar 2026",
     "scala-days-2026" -> "Scala Days 2026",
+    "art-of-scala-2026" -> "Art of Scala 2026",
   )
 
   private def readJson[A: Schema](path: String): IO[A] = readClassLoaderResource[IO](path)
@@ -53,6 +54,7 @@ object ItemRepository {
       durationSeconds = record.durationSeconds,
       thumbnailUrl = s"/api/thumbnails/$dir/${record.thumbnail}",
       _abstract = record._abstract,
+      upcoming = record.upcoming.getOrElse(false),
     )
 
   private def toAd(record: AdRecord): PlaylistItem.Ad = PlaylistItem.Ad(

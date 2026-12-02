@@ -94,6 +94,10 @@ structure Talk with [ItemFields] {
     thumbnailUrl: String
 
     abstract: String
+
+    /// Not given yet, so there is no recording: the url leads to the conference's agenda.
+    @required
+    upcoming: Boolean = false
 }
 
 /// A promoted Scala library.

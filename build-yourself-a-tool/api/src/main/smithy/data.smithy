@@ -26,6 +26,10 @@ structure TalkRecord {
 
     abstract: String
 
+    /// Not given yet, so there is no recording: the url leads to the conference's agenda.
+    /// Absent means it has been given.
+    upcoming: Boolean
+
     @required
     tags: [String]
 }
