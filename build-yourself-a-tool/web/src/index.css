@@ -446,6 +446,14 @@ input.invalid {
   flex: 0 0 72px;
 }
 
+.rules .separator {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  margin: -3px 0;
+  text-align: center;
+}
+
 .rule .branch {
   border-left: 2px solid var(--muted);
   padding-left: 10px;

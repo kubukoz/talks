@@ -440,6 +440,11 @@ const BranchEditor = ({
       const update = (next: Rule) => onChange(rules.map((r, j) => (j === i ? next : r)))
       return (
         <Fragment key={i}>
+          {i > 0 && (
+            <div className="separator" aria-hidden="true">
+              ·
+            </div>
+          )}
           <div className="row">
             <RuleKindFields rule={rule} onChange={update} diff={undefined} />
             <span className="spacer" />
@@ -1370,20 +1375,26 @@ const RuleList = ({
       </summary>
       <ol className="rules">
         {rules.map(({ rule, enabled }, i) => (
-          <RuleEditor
-            key={i}
-            rule={rule}
-            enabled={enabled}
-            diff={diffs?.[i]}
-            stats={enabled ? stats.get(canonical(rule)) : undefined}
-            onToggle={(next) => updateRule(i, { rule, enabled: next })}
-            onChange={(next) => updateRule(i, { rule: next, enabled })}
-            onRemove={() => onChange(rules.filter((_, j) => j !== i))}
-            onMoveUp={i > 0 ? () => moveRule(i, i - 1) : undefined}
-            onMoveDown={i < rules.length - 1 ? () => moveRule(i, i + 1) : undefined}
-            onHover={(hovered) => onHover(hovered && { kind, rule: hovered })}
-            hovered={isHovered(kind, rule, hoveredRule)}
-          />
+          <Fragment key={i}>
+            {i > 0 && (
+              <li className="separator" aria-hidden="true">
+                ·
+              </li>
+            )}
+            <RuleEditor
+              rule={rule}
+              enabled={enabled}
+              diff={diffs?.[i]}
+              stats={enabled ? stats.get(canonical(rule)) : undefined}
+              onToggle={(next) => updateRule(i, { rule, enabled: next })}
+              onChange={(next) => updateRule(i, { rule: next, enabled })}
+              onRemove={() => onChange(rules.filter((_, j) => j !== i))}
+              onMoveUp={i > 0 ? () => moveRule(i, i - 1) : undefined}
+              onMoveDown={i < rules.length - 1 ? () => moveRule(i, i + 1) : undefined}
+              onHover={(hovered) => onHover(hovered && { kind, rule: hovered })}
+              hovered={isHovered(kind, rule, hoveredRule)}
+            />
+          </Fragment>
         ))}
       </ol>
       <div className="actions">
