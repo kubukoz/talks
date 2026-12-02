@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { previewApi } from './api'
 import { CraftHistory } from './CraftHistory'
@@ -417,15 +417,59 @@ const ruleSetKeys: Record<ItemKind, keyof RuleSet> = { talk: 'talks', ad: 'ads' 
 // A rule is identified by its content within its rule set: the same rule can appear in both sets.
 type Hovered = { kind: ItemKind; rule: Rule }
 
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, v) =>
+const canonicalCache = new WeakMap<object, string>()
+
+// Key-order-independent JSON. Rules and trace values are never mutated, so each object's result is cached:
+// hovering compares the same rules over and over.
+const canonical = (value: unknown): string => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  const cached = canonicalCache.get(value)
+  if (cached !== undefined) return cached
+  const result = JSON.stringify(value, (_, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
       : v,
   )
+  canonicalCache.set(value, result)
+  return result
+}
+
+const sameHovered = (a: Hovered, b: Hovered) => a.kind === b.kind && canonical(a.rule) === canonical(b.rule)
 
 const isHovered = (kind: ItemKind, rule: Rule, hovered: Hovered | undefined) =>
-  hovered !== undefined && hovered.kind === kind && canonical(rule) === canonical(hovered.rule)
+  hovered !== undefined && sameHovered(hovered, { kind, rule })
+
+// Hover state that skips the brief "nothing hovered" between leaving one element and entering the next (so moving
+// along a list is one update, not two), and ignores updates that change nothing. `same` must be a stable function.
+const useHover = <A,>(same: (a: A, b: A) => boolean) => {
+  const [value, setValue] = useState<A>()
+  const pendingClear = useRef<number | undefined>(undefined)
+
+  useEffect(
+    () => () => {
+      if (pendingClear.current !== undefined) cancelAnimationFrame(pendingClear.current)
+    },
+    [],
+  )
+
+  const set = useCallback(
+    (next: A | undefined) => {
+      if (pendingClear.current !== undefined) cancelAnimationFrame(pendingClear.current)
+      pendingClear.current = undefined
+      if (next === undefined)
+        pendingClear.current = requestAnimationFrame(() => {
+          pendingClear.current = undefined
+          setValue(undefined)
+        })
+      else setValue((current) => (current !== undefined && same(current, next) ? current : next))
+    },
+    [same],
+  )
+
+  return [value, set] as const
+}
+
+const samePosition = (a: number, b: number) => a === b
 
 const rulePredicate = (rule: Rule): ItemPredicate | undefined =>
   'require' in rule
@@ -687,35 +731,37 @@ const StepView = ({
           </button>{' '}
           · <span title="How many items the randomizer picked from">{step.pickedFrom} {step.pickedFrom === 1 ? 'match' : 'matches'}</span>
         </summary>
-        {step.evaluations.map((evaluation) => (
-          <table key={evaluation.kind}>
-            <caption>
-              {ruleSetLabels[evaluation.kind]} · {evaluation.matching.length} matching
-            </caption>
-            <thead>
-              <tr>
-                <th>Rule</th>
-                <th>Outcome</th>
-                <th className="number">Matched</th>
-                <th className="number">Rejected</th>
-                <th className="number">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {evaluation.rules.map((ruleEvaluation, i) => (
-                <EvaluationRow
-                  key={i}
-                  evaluation={ruleEvaluation}
-                  onHover={(rule) =>
-                    rule ? onHover({ kind: evaluation.kind, rule }, referencedPosition(ruleEvaluation)) : onHover(undefined)
-                  }
-                  hovered={isHovered(evaluation.kind, ruleEvaluation.rule, hoveredRule)}
-                  mismatch={mismatch?.kind === evaluation.kind && mismatch.ruleIndex === i}
-                />
-              ))}
-            </tbody>
-          </table>
-        ))}
+        {/* Only built while open: a closed trace has nothing to show, and rebuilding it on every hover is the churn. */}
+        {open &&
+          step.evaluations.map((evaluation) => (
+            <table key={evaluation.kind}>
+              <caption>
+                {ruleSetLabels[evaluation.kind]} · {evaluation.matching.length} matching
+              </caption>
+              <thead>
+                <tr>
+                  <th>Rule</th>
+                  <th>Outcome</th>
+                  <th className="number">Matched</th>
+                  <th className="number">Rejected</th>
+                  <th className="number">Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {evaluation.rules.map((ruleEvaluation, i) => (
+                  <EvaluationRow
+                    key={i}
+                    evaluation={ruleEvaluation}
+                    onHover={(rule) =>
+                      rule ? onHover({ kind: evaluation.kind, rule }, referencedPosition(ruleEvaluation)) : onHover(undefined)
+                    }
+                    hovered={isHovered(evaluation.kind, ruleEvaluation.rule, hoveredRule)}
+                    mismatch={mismatch?.kind === evaluation.kind && mismatch.ruleIndex === i}
+                  />
+                ))}
+              </tbody>
+            </table>
+          ))}
       </details>
     </li>
   )
@@ -968,7 +1014,7 @@ const PaneView = ({
 }) => {
   const { entries } = pane
   // Local to the pane: a position in one compared config says nothing about the other's.
-  const [referenced, setReferenced] = useState<number>()
+  const [referenced, setReferenced] = useHover(samePosition)
   const rules = pane.rules ?? { talk: [], ad: [] }
 
   return (
@@ -1072,7 +1118,7 @@ export const Preview = ({ active }: { active: boolean }) => {
   const [crafting, setCrafting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
-  const [hoveredRule, setHoveredRule] = useState<Hovered>()
+  const [hoveredRule, setHoveredRule] = useHover(sameHovered)
   const [mismatchOpen, setMismatchOpen] = useState(false)
   const [focusRequest, setFocusRequest] = useState<FocusRequest>()
 
@@ -1099,15 +1145,22 @@ export const Preview = ({ active }: { active: boolean }) => {
   }, [active, allRulesLoaded, panes, seedText, history, length])
 
   const seeds = parseSeeds(seedText)
-  const byId = new Map((items ?? []).map((item) => [item.id, item]))
+  const byId = useMemo(() => new Map((items ?? []).map((item) => [item.id, item])), [items])
   const generated = panes.some((pane) => pane.entries.length > 0)
   const canContinue = panes.some((pane) => pane.entries.length > 0 && !isExhausted(pane))
   const comparing = panes.length > 1
   const comparable = comparing && panes.every((pane) => pane.entries.length > 0)
-  const mismatch = comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined
+  // Derived from the panes only, so hovering (which re-renders the page) doesn't redo them.
+  const mismatch = useMemo(
+    () => (comparable ? firstMismatch(panes[0].entries, panes[1].entries) : undefined),
+    [comparable, panes],
+  )
   const [rulesA, rulesB] = [panes[0]?.rules, panes[1]?.rules]
-  const ruleDiffPairs =
-    comparing && rulesA && rulesB ? { talk: diffRules(rulesA.talk, rulesB.talk), ad: diffRules(rulesA.ad, rulesB.ad) } : undefined
+  const ruleDiffPairs = useMemo(
+    () =>
+      comparing && rulesA && rulesB ? { talk: diffRules(rulesA.talk, rulesB.talk), ad: diffRules(rulesA.ad, rulesB.ad) } : undefined,
+    [comparing, rulesA, rulesB],
+  )
   const ruleDiffs = (index: number) => ruleDiffPairs && { talk: ruleDiffPairs.talk[index], ad: ruleDiffPairs.ad[index] }
 
   // Latest request per pane, so results of stale requests (e.g. while typing) are dropped.
