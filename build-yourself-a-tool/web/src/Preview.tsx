@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { previewApi } from './api'
+import { bffGet } from './bff/client'
 import { CraftHistory } from './CraftHistory'
 import { DiffCells } from './Diff'
 import {
@@ -1457,8 +1458,8 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
 
   useEffect(() => {
     let active = true
-    Promise.all([previewApi.getDefaultRules({}), previewApi.listItems({})])
-      .then(([{ rules }, { items }]) => {
+    Promise.all([previewApi.getDefaultRules({}), bffGet('/bff/items', {})])
+      .then(([{ rules }, items]) => {
         if (active) {
           setDefaultRules(rules)
           setPanes((current) => current.map((pane) => ({ ...pane, rules: pane.rules ?? toRules(rules) })))

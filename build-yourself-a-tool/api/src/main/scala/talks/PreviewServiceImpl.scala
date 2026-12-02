@@ -5,7 +5,6 @@ import cats.syntax.all.*
 import talks.api.Experiment
 import talks.api.GetDefaultRulesOutput
 import talks.api.ItemId
-import talks.api.ListItemsOutput
 import talks.api.PreviewOutput
 import talks.api.PreviewService
 import talks.api.RuleSet
@@ -21,8 +20,6 @@ object PreviewServiceImpl {
     new PreviewService[IO] {
 
       def getDefaultRules(): IO[GetDefaultRulesOutput] = rules.getAll.map(GetDefaultRulesOutput(_))
-
-      def listItems(): IO[ListItemsOutput] = items.getAll.map(ListItemsOutput(_))
 
       def preview(
         rules: RuleSet,

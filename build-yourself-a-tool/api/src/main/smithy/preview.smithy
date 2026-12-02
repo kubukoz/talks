@@ -8,7 +8,6 @@ use alloy#simpleRestJson
 service PreviewService {
     operations: [
         GetDefaultRules
-        ListItems
         Preview
     ]
 }
@@ -21,17 +20,6 @@ operation GetDefaultRules {
     output := {
         @required
         rules: RuleSet
-    }
-}
-
-@readonly
-@http(method: "GET", uri: "/api/preview/items")
-operation ListItems {
-    input := {}
-
-    output := {
-        @required
-        items: [PlaylistItem]
     }
 }
 

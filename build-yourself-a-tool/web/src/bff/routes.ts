@@ -1,7 +1,7 @@
 // Frontend-only endpoints: served by the frontend's own thin backend (see server.ts), not by the Scala API, and
 // described by these types alone. Both the client and the server are checked against BffRoutes, so a path or a
 // response shape they disagree on is a compile error.
-import type { ItemId, ItemKind } from '../generated'
+import type { ItemId, ItemKind, PlaylistItem } from '../generated'
 
 // What a hover card shows. Shaped for the UI, not a copy of the backend's item: the fields a rule can be about stay
 // separate, so the card can highlight the one that matters.
@@ -17,6 +17,8 @@ export type ItemPreview = {
 
 // Path pattern -> response.
 export type BffRoutes = {
+  // Everything there is, for picking a history from.
+  '/bff/items': PlaylistItem[]
   '/bff/items/:id/preview': ItemPreview
 }
 
