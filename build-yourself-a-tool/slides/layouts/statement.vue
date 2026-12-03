@@ -7,7 +7,7 @@ defineProps({ tone: { type: String, default: 'plain' } })
 <style scoped>
 .statement { display: flex; flex-direction: column; justify-content: center; }
 .statement.accent { background: var(--accent); color: #fff; }
-.statement :deep(h1) { margin: 0 0 20px; max-width: 13em; font-size: 48px; font-weight: 650; line-height: 1; }
+.statement :deep(h1) { margin: 0 0 20px; font-size: 48px; font-weight: 650; line-height: 1; }
 .statement :deep(p) { font-size: 30px; }
 .statement :deep(h2) { font-size: 38px; }
 </style>

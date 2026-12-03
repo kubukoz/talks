@@ -1,6 +1,6 @@
-<!-- The talk as a playlist. current: 1-based section being played; 0 shows the plain agenda. -->
+<!-- The talk as a playlist. current: 1-based section being played. -->
 <script setup>
-defineProps({ current: { type: Number, default: 0 } })
+defineProps({ current: { type: Number, required: true } })
 const sections = ['The why', 'The how', 'Tips & tricks']
 </script>
 
@@ -25,7 +25,7 @@ const sections = ['The why', 'The how', 'Tips & tricks']
 .state { padding: 4px 12px; border-radius: 999px; font-size: 18px; }
 .played .name { color: var(--muted); }
 .played .state { background: var(--applied-bg); color: var(--applied-fg); }
-.playing { padding-block: 26px; background: var(--accent); color: #fff; font-size: 44px; font-weight: 650; letter-spacing: -0.02em; line-height: 1; }
-.playing .index { color: #fff; font-size: 34px; }
-.playing .state { border: 1px solid #fff; font-weight: 500; letter-spacing: 0; }
+.playing { background: var(--accent); color: #fff; }
+.playing .index { color: #fff; }
+.playing .state { border: 1px solid #fff; }
 </style>

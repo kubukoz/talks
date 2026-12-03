@@ -30,12 +30,6 @@ but do you know what's harder?
 </v-click>
 
 ---
-
-# Agenda
-
-<Queue />
-
----
 layout: section
 current: 1
 ---
