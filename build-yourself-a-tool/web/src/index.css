@@ -402,6 +402,13 @@ input.invalid {
 .panel {
   position: sticky;
   top: 16px;
+  /* Scrolls on its own when it's taller than the window. */
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* Room for the shadows and outlines of the cards, which the scrolling would clip otherwise. */
+  margin: -4px;
+  padding: 4px;
 }
 
 .actions {
@@ -649,6 +656,8 @@ input.invalid {
 
   .compare:not(.comparing) .panel {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
