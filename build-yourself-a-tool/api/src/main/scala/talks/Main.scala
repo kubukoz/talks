@@ -41,7 +41,7 @@ object Main extends IOApp.Simple {
               matched = List(Rule.Requirement(ItemPredicate.author("kubuszok")), Rule.Halt()),
               otherwise = List(Rule.AllowAll()),
             ),
-            Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), skippable = true, offset = Some(5)),
+            Rule.Spacing(5, ItemPredicate.kind(ItemKind.AD), offset = Some(5)),
           ),
         )
       )
