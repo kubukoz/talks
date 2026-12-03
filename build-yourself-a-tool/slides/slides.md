@@ -445,7 +445,7 @@ Redundant layout changes, for example: the diff view used to expand on mismatch.
 
 # Deployment: go serverless
 
-These tools mostly sit unused, so you can run them serverless to reduce spend.
+These tools mostly sit unused, so you can run them serverless to reduce&nbsp;spend.
 
 <IdleUsage />
 
