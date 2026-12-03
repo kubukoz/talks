@@ -58,7 +58,7 @@ layout: split
 - Extend it: get the next item, if there is one
 - An item is a talk or an ad
 
-Defined in [Smithy IDL](https://smithy.io)
+Defined in [Smithy IDL 2.1](https://smithy.io)
 
 ::right::
 
