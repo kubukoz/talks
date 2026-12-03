@@ -17,7 +17,7 @@ const item = {
 </template>
 
 <style scoped>
-.card { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center; margin-bottom: 14px; padding: 14px; border-radius: 10px; background: var(--card); font-size: 18px; line-height: 1.3; transition: opacity 0.2s; }
+.card { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center; margin-bottom: 14px; padding: 14px; border-radius: 10px; background: var(--card); font-size: 18px; line-height: 1.3; transition: opacity var(--slidev-transition-duration) ease; }
 .card b { font-weight: 650; font-size: 20px; }
 .image { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #f6f4f0; }
 .image img { display: block; width: 100%; height: 100%; object-fit: cover; }

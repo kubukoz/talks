@@ -86,3 +86,14 @@
 
 .slidev-layout pre .line.breakpoint { position: relative; display: inline-block; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; background: #f8cdca; }
 .slidev-layout pre .line.breakpoint::before { content: ''; position: absolute; left: 4px; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); transform: translateY(-50%); }
+
+/* A third of the default 0.5s. html:root beats Slidev's own :root. */
+html:root { --slidev-transition-duration: 0.17s; }
+
+/* Clicks within a slide crossfade like slide changes do. */
+.slidev-layout .slidev-vclick-target,
+.slidev-layout .slidev-code .line,
+.slidev-layout .slidev-code .line span,
+.slidev-layout li {
+  transition: opacity var(--slidev-transition-duration) ease;
+}
