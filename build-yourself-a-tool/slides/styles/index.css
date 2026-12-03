@@ -101,3 +101,28 @@ html:root { --slidev-transition-duration: 0.17s; }
 .slidev-layout li {
   transition: opacity var(--slidev-transition-duration) ease;
 }
+
+/* Shared by the simpler diagrams. Arrowheads are set per diagram, as their ids have to be unique. */
+.slidev-layout .dg { display: block; width: 100%; }
+.dg rect { fill: var(--card); stroke: var(--border); }
+.dg rect.hot { fill: var(--accent); stroke: none; }
+.dg rect.later { fill: none; stroke: var(--muted); stroke-dasharray: 6 5; }
+.dg text { fill: var(--fg); font-size: 20px; text-anchor: middle; }
+.dg text.b { font-size: 24px; font-weight: 650; }
+.dg text.w { fill: #fff; }
+.dg text.start { text-anchor: start; }
+.dg text.label { fill: var(--accent); font-weight: 650; }
+.dg text.mute { fill: var(--muted); }
+.dg path.arr { fill: none; stroke: var(--fg); stroke-width: 2.5; }
+.dg marker path { fill: var(--fg); }
+
+/* Questions and answers as a chat. */
+.slidev-layout .chat ul { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+.slidev-layout .chat li { max-width: 620px; border-radius: 18px 18px 4px 18px; }
+.slidev-layout .chat li:first-child { background: var(--accent); color: #fff; font-weight: 650; }
+
+.slidev-layout table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--card); font-size: 22px; }
+.slidev-layout th { padding: 12px 20px; background: var(--accent); color: #fff; font-weight: 650; text-align: left; }
+.slidev-layout td { padding: 16px 20px; border: 0; border-top: 1px solid var(--chip); text-align: left; }
+.slidev-layout td:first-child { font-weight: 650; }
+.slidev-layout td a { white-space: nowrap; }

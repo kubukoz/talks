@@ -378,95 +378,145 @@ Scala.js? I probably wouldn't: native JS/TS frameworks have better developer exp
 
 What about API clients?
 
+| Language | Codegen |
+|---|---|
+| Scala | smithy4s |
+| TypeScript | [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/) |
+| Swift | [smithy-swift](https://github.com/smithy-lang/smithy-swift) / custom codegen |
+
+<!--
 Saves you and your agent from writing and maintaining vast amounts of code on both sides. Helps avoid mistakes/bitrot.
 
-- I've actually had a bespoke Smithy-to-Swift codegen implemented once or twice...
-- For TS: [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/) - an unofficial, opinionated codegen for web TS clients (with streaming support too)
+I've actually had a bespoke Smithy-to-Swift codegen implemented once or twice...
+
+smithy-ts-codegen: an unofficial, opinionated codegen for web TS clients (with streaming support too).
+-->
 
 ---
 
 # Frontend-specific endpoints
 
-Sometimes the frontend needs information the API doesn't expose, e.g. access to the data catalog (in our case, talks).
+For information the API doesn't expose.
 
-- Simply add them to the frontend's server/proxy
-- This makes deployment a little tougher, as the frontend's no longer just a static set of files to serve
-- Read-only endpoints only. Remember this is your production data!
+<FrontendEndpoints />
+
+<!--
+Sometimes the frontend needs information the API doesn't expose, e.g. access to the data catalog (in our case, talks). Simply add the endpoints to the frontend's server/proxy.
+
+This makes deployment a little tougher, as the frontend's no longer just a static set of files to serve.
+
+Read-only endpoints only. Remember this is your production data!
+-->
 
 ---
 
 # Iterate
 
-- Start small, maybe even just for yourself
-- You'll be making a lot of changes and won't like all of them, so checkpoint (commit) often
-- Don't even think about deployment until you've validated the ideas
+<CommitLine />
+
+<!--
+Start small, maybe even just for yourself.
+
+You'll be making a lot of changes and won't like all of them, so checkpoint (commit) often.
+
+Don't even think about deployment until you've validated the ideas.
+-->
 
 ---
 
-# Live updates
+# Auto-updating results: yes or no?
 
-- Only allow if the output is deterministic
-- Support opt-out
-- Debounce if the call is expensive
-- Avoid redundant layout changes (example: diff view used to expand on mismatch)
+<LiveDemo>
+
+- <tabler-equal /> Only if the output is deterministic
+- <tabler-toggle-left /> Let people opt out
+- <tabler-hourglass /> Debounce expensive calls
+- <tabler-layout-off /> Don't make the layout jump
+
+</LiveDemo>
+
+<!--
+Drag the slider. It's a toy that runs in the slide, with real talks.
+
+Redundant layout changes, for example: the diff view used to expand on mismatch.
+-->
 
 ---
 
 # Deployment: go serverless
 
-These tools sit unused most of the time, so you can just run them on AWS Lambda.
+<IdleUsage />
 
-Watch out for footguns:
+- <tabler-plug-connected-x /> Streaming may not work
+- <tabler-package /> Responses can be large (1M+)
 
-- Some deployments won't support e.g. streaming (ALB over Lambda doesn't, but API Gateway does)
-- Responses may be large (1M+) due to complex structures
+<!--
+These tools sit unused most of the time, so you can just run them on AWS Lambda. Watch out for footguns and plan accordingly.
 
-Plan accordingly.
+Some deployments won't support e.g. streaming (ALB over Lambda doesn't, but API Gateway does).
+
+Responses may be large due to complex structures.
+-->
 
 ---
 
 # Legacy rewrites
 
+<LegacyDiff />
+
+<!--
 An underrated use case: the one that prompted this talk was a big rewrite aiming for maximum parity.
 
 We forked the unmaintained legacy app and expanded its API with execution traces, which made diffing possible and worthwhile.
+-->
 
 ---
 
 # Q: Is this still relevant in the age of agents?
 
+<div class="chat">
+
 <v-clicks>
 
-- A: Are YOU still relevant?
+- Are YOU still relevant?
 - Agents can fix your code but they can't understand it for you
 - At least build these APIs so that the model can quickly experiment on its own. Make an MCP?
 
 </v-clicks>
 
+</div>
+
 ---
 
 # Q: I don't want to vibe code a complex user interface
 
-<v-click>
+<div class="chat">
 
-Then don't. You can, and should, apply proper engineering practices, especially once the project matures:
+<v-clicks>
 
-- testing
-- CI/CD
-- some kind of human review (at least manual testing)
+- Then don't.
+- You can, and should, apply proper engineering practices: testing, CI/CD, some kind of human review
 
-</v-click>
+</v-clicks>
+
+</div>
+
+<!-- Especially once the project matures. Human review: at least manual testing. -->
 
 ---
 
 # Summary
 
-- APIs hide complexity from users, and from us
-- Expose the same logic through a richer API, with explicit inputs and a full trace
-- Build a UI that speaks your domain's language
-- Start small, keep iterating
+- <tabler-eye-off /> APIs hide complexity from users, and from us
+- <tabler-binary-tree /> Expose the same logic through a richer API, with a full trace
+- <tabler-layout-dashboard /> Build a UI that speaks your domain's language
+- <tabler-plant-2 /> Start small, keep iterating
 
-<!-- Draft summary: check that these are the points to leave people with. -->
+<!--
+Richer API: explicit inputs too.
+
+Draft summary: check that these are the points to leave people with.
+-->
 
 ---
 
