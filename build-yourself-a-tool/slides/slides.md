@@ -54,25 +54,24 @@ layout: split
 
 ::left::
 
-- Create a playlist: get its ID and the first few items
-- Extend it: get the next item, if there is one
-- An item is a talk or an ad
+- <span :class="{ dim: $clicks === 1 }">Create a playlist: get its ID and the first few items</span>
+- <span :class="{ dim: $clicks === 0 }">Extend it: attempt to get the next item</span>
 
 Defined in [Smithy IDL 2.1](https://smithy.io)
 
 ::right::
 
-```smithy
+```smithy {1-6|8-15}
 operation CreatePlaylist {
   output := {
-    playlistId: PlaylistId
-    items: [PlaylistItem]
+    @required playlistId: PlaylistId
+    @required items: [PlaylistItem]
   }
 }
 
 operation ExtendPlaylist {
   input := {
-    playlistId: PlaylistId
+    @required playlistId: PlaylistId
   }
   output := {
     item: PlaylistItem
@@ -80,16 +79,51 @@ operation ExtendPlaylist {
 }
 ```
 
-<!-- Simplified from playlists.smithy: no HTTP bindings, @required, errors or experiments. Check out my past talks about Smithy. -->
+<!-- Simplified from playlists.smithy: no HTTP bindings, errors or experiments. Check out my past talks about Smithy. -->
+
+---
+layout: split
+---
+
+# Playlist items
+
+::left::
+
+<ItemCard kind="talk" :class="{ dim: $clicks === 2 }" />
+<ItemCard kind="ad" :class="{ dim: $clicks === 1 }" />
+
+::right::
+
+```smithy {1-4|6-10|12-15}
+union PlaylistItem {
+  talk: Talk
+  ad: Ad
+}
+
+structure Talk {
+  @required title: String
+  @required speakers: [Speaker]
+  @required thumbnailUrl: String
+}
+
+structure Ad {
+  @required name: String
+  @required logoUrl: String
+}
+```
+
+<!-- Simplified from playlists.smithy: no other traits, and only the fields visible on the cards. -->
 
 ---
 
 # Sample rules
 
-- We don't repeat talks or ads
-- No back-to-back talks with the same speaker
-- At least one in 5 talks with a female speaker!
-- ...
+- <tabler-repeat-off /> We don't repeat talks or ads
+- <tabler-user-off /> No back-to-back talks with the same speaker
+- <tabler-gender-female /> At least one in 5 talks with a female speaker!
+- <tabler-robot /> Talks about AI exactly 2 positions apart
+- <tabler-clock /> Talks take at most 35 minutes
+- <tabler-dots />
 
 ---
 layout: statement
@@ -196,19 +230,19 @@ layout: split
 ```smithy
 operation Preview {
   input := {
-    rules: RuleSet
-    seed: Long
-    count: Integer
-    history: [ItemId]
+    @required rules: RuleSet
+    @required seed: Long
+    @required count: Integer
+    @required history: [ItemId]
   }
   output := {
-    trace: [GenerationStep]
+    @required trace: [GenerationStep]
   }
 }
 
 structure GenerationStep {
   item: PlaylistItem
-  pickedFrom: Integer
+  @required pickedFrom: Integer
 }
 ```
 
@@ -229,18 +263,18 @@ layout: split
 ```smithy
 structure GenerationStep {
   item: PlaylistItem
-  pickedFrom: Integer
-  evaluations: [Evaluation] // [!code ++]
+  @required pickedFrom: Integer
+  @required evaluations: [Evaluation] // [!code ++]
 }
 
 structure Evaluation { // [!code ++]
-  rules: [RuleEvaluation] // [!code ++]
+  @required rules: [RuleEvaluation] // [!code ++]
 } // [!code ++]
 structure RuleEvaluation { // [!code ++]
-  rule: Rule // [!code ++]
-  outcome: RuleOutcome // [!code ++]
-  matchedBefore: Integer // [!code ++]
-  matchedAfter: Integer // [!code ++]
+  @required rule: Rule // [!code ++]
+  @required outcome: RuleOutcome // [!code ++]
+  @required matchedBefore: Integer // [!code ++]
+  @required matchedAfter: Integer // [!code ++]
 } // [!code ++]
 ```
 
@@ -260,14 +294,14 @@ layout: split
 
 ```smithy
 structure RuleEvaluation {
-  rule: Rule
-  outcome: RuleOutcome
-  matchedBefore: Integer
-  matchedAfter: Integer
-  rejected: [ItemRef] // [!code ++]
-  attributes: [ItemAttribute] // [!code ++]
-  logs: [String] // [!code ++]
-  context: RuleContext // [!code ++]
+  @required rule: Rule
+  @required outcome: RuleOutcome
+  @required matchedBefore: Integer
+  @required matchedAfter: Integer
+  @required rejected: [ItemRef] // [!code ++]
+  @required attributes: [ItemAttribute] // [!code ++]
+  @required logs: [String] // [!code ++]
+  @required context: RuleContext // [!code ++]
 }
 ```
 
@@ -310,7 +344,7 @@ What about API clients?
 
 Saves you and your agent from writing and maintaining vast amounts of code on both sides. Helps avoid mistakes/bitrot.
 
-- I've actually had a bespoke Smithy->Swift codegen implemented once or twice...
+- I've actually had a bespoke Smithy-to-Swift codegen implemented once or twice...
 - For TS: [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/) - an unofficial, opinionated codegen for web TS clients (with streaming support too)
 
 ---

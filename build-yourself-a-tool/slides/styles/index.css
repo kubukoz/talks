@@ -52,21 +52,21 @@
 .slidev-layout h2 { margin: 0; font-size: 32px; font-weight: 600; line-height: 1.2; }
 .slidev-layout p { margin: 0 0 18px; max-width: none; text-wrap: pretty; }
 .slidev-layout a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.slidev-layout ul { margin: 0 0 18px; padding: 0; list-style: none; max-width: none; text-wrap: pretty; }
-.slidev-layout li { position: relative; margin: 0 0 10px; padding-left: 26px; }
-.slidev-layout li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.45em;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.slidev-layout li ul { margin: 8px 0 0; font-size: 22px; color: var(--muted); }
-.slidev-layout li li { margin-bottom: 4px; padding-left: 22px; }
-.slidev-layout li li::before { width: 8px; height: 8px; background: var(--border); }
+/* Lists are cards. Columns depend on how many there are. */
+.slidev-layout ul { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 0 auto 18px; padding: 0; list-style: none; }
+.slidev-layout ul:has(> li:only-child) { grid-template-columns: 1fr; }
+.slidev-layout ul:has(> li:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+.slidev-layout li { margin: 0; padding: 16px 20px; border-radius: 10px; background: var(--card); font-size: 22px; line-height: 1.35; text-wrap: pretty; }
+.slidev-layout li:has(> .dim) { opacity: 0.45; }
+.slidev-layout .cols ul { grid-template-columns: 1fr; }
+
+/* Cards that start with an icon. */
+.slidev-layout li:has(> svg) { display: flex; align-items: center; gap: 16px; }
+.slidev-layout li > svg { flex: none; width: 36px; height: 36px; color: var(--accent); }
+
+/* Lists inside a card: plain lines. */
+.slidev-layout li ul { display: block; margin: 6px 0 0; }
+.slidev-layout li li { padding: 0; border-radius: 0; background: none; font-size: 18px; color: var(--muted); }
 
 .slidev-layout :not(pre) > code {
   padding: 1px 6px;
@@ -79,3 +79,7 @@
 .slidev-layout pre .line.diff { display: inline-block; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; }
 .slidev-layout pre .line.diff.add { background: var(--diff-add-bg); box-shadow: inset 4px 0 #165a2a; }
 .slidev-layout pre .line.diff.remove { background: var(--diff-del-bg); box-shadow: inset 4px 0 #a1160f; }
+
+/* Text that belongs to a step other than the current one. */
+.slidev-layout .dim { opacity: 0.35; }
+.slidev-layout li > .dim { opacity: 1; }
