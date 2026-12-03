@@ -46,7 +46,7 @@ object Main extends IOApp.Simple {
         )
       )
       given RecommendationRepository <- RecommendationRepository.inMemory.toResource
-      given Randomizer <- Randomizer.secure.toResource
+      given SeedGenerator <- SeedGenerator.secure.toResource
       given RuleEngine = RuleEngine.instance
       given PlaylistGenerator = PlaylistGenerator.instance
       playlistRoutes <- SimpleRestJsonBuilder.routes(PlaylistServiceImpl.instance).resource

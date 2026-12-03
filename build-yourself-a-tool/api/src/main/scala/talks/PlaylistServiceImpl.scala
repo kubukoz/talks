@@ -6,8 +6,10 @@ import cats.syntax.all.*
 import talks.api.CreatePlaylistOutput
 import talks.api.Experiment
 import talks.api.ExtendPlaylistOutput
+import talks.api.ItemId
 import talks.api.PlaylistId
 import talks.api.PlaylistNotFound
+import talks.api.PlaylistItem
 import talks.api.PlaylistService
 
 object PlaylistServiceImpl {
@@ -19,47 +21,58 @@ object PlaylistServiceImpl {
     items: ItemRepository,
     rules: RuleRepository,
     recommendations: RecommendationRepository,
-    randomizer: Randomizer,
+    seeds: SeedGenerator,
   ): PlaylistService[IO] =
     new PlaylistService[IO] {
 
       def createPlaylist(experiments: Option[List[Experiment]]): IO[CreatePlaylistOutput] =
         for {
           playlistId <- UUIDGen.randomUUID[IO].map(PlaylistId(_))
-          candidates <- items.getAll
-          config <- rules.getAll
-          steps <- generator.generate(
-            config,
-            candidates,
-            history = Nil,
+          _ <- recommendations.create(playlistId)
+          picked <- generate(
+            playlistId,
+            historyIds = Nil,
             count = playlistSize,
-            randomizer,
-            experiments.orEmpty.toSet,
+            experiments,
           )
-          picked = steps.flatMap(_.item)
-          _ <- recommendations.create(playlistId, picked.map(_.id))
         } yield CreatePlaylistOutput(playlistId, picked)
 
       def extendPlaylist(playlistId: PlaylistId, experiments: Option[List[Experiment]])
         : IO[ExtendPlaylistOutput] =
         for {
-          historyIds <- recommendations
+          history <- recommendations
             .get(playlistId)
             .flatMap(IO.fromOption(_)(PlaylistNotFound(playlistId)))
+          picked <- generate(playlistId, history.map(_.itemId), count = 1, experiments)
+        } yield ExtendPlaylistOutput(picked.headOption)
+
+      // Each item is stored as soon as it's picked, with the seed of this generation.
+      private def generate(
+        playlistId: PlaylistId,
+        historyIds: List[ItemId],
+        count: Int,
+        experiments: Option[List[Experiment]],
+      ): IO[List[PlaylistItem]] =
+        for {
           candidates <- items.getAll
           config <- rules.getAll
+          seed <- seeds.next
+          randomizer <- Randomizer.seeded(seed)
           byId = candidates.map(item => item.id -> item).toMap
-          steps <- generator.generate(
-            config,
-            candidates,
-            historyIds.flatMap(byId.get),
-            count = 1,
-            randomizer,
-            experiments.orEmpty.toSet,
-          )
-          picked = steps.flatMap(_.item)
-          _ <- picked.traverse_(item => recommendations.append(playlistId, item.id))
-        } yield ExtendPlaylistOutput(picked.headOption)
+          picked <- generator
+            .generate(
+              config,
+              candidates,
+              historyIds.flatMap(byId.get),
+              count,
+              randomizer,
+              experiments.orEmpty.toSet,
+            )
+            .mapFilter(_.item)
+            .evalTap(item => recommendations.append(playlistId, Recommendation(item.id, seed)))
+            .compile
+            .toList
+        } yield picked
 
     }
 

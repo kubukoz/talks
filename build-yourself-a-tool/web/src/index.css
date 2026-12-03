@@ -116,6 +116,30 @@ h2 {
   margin: 0 auto;
 }
 
+.production .items > li {
+  position: relative;
+}
+
+.production.inspectable .item {
+  padding-right: 84px;
+}
+
+.inspect {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.inspect:hover {
+  color: var(--accent);
+}
+
 .items {
   list-style: none;
   padding: 0;
@@ -330,7 +354,17 @@ input.invalid {
   margin-left: auto;
   align-self: center;
   display: flex;
+  align-items: center;
   gap: 4px;
+}
+
+.themes .check {
+  margin-right: 12px;
+}
+
+.themes .label {
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .tabs .theme {

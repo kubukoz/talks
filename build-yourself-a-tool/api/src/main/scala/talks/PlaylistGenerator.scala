@@ -2,6 +2,7 @@ package talks
 
 import cats.effect.IO
 import cats.syntax.all.*
+import fs2.Stream
 import talks.api.Evaluation
 import talks.api.Experiment
 import talks.api.GenerationStep
@@ -18,7 +19,7 @@ trait PlaylistGenerator {
     count: Int,
     randomizer: Randomizer,
     experiments: Set[Experiment],
-  ): IO[List[GenerationStep]]
+  ): Stream[IO, GenerationStep]
 
 }
 
@@ -33,7 +34,6 @@ object PlaylistGenerator {
 
   private final case class State(
     history: List[PlaylistItem],
-    steps: List[GenerationStep],
     remaining: Int,
   )
 
@@ -49,7 +49,7 @@ object PlaylistGenerator {
         count: Int,
         randomizer: Randomizer,
         experiments: Set[Experiment],
-      ): IO[List[GenerationStep]] = {
+      ): Stream[IO, GenerationStep] = {
         val (talks, ads) = candidates.partitionEither {
           case talk: PlaylistItem.Talk => talk.asLeft
           case ad: PlaylistItem.Ad     => ad.asRight
@@ -104,9 +104,10 @@ object PlaylistGenerator {
           }
         }
 
-        State(history, steps = Nil, remaining = count).tailRecM { state =>
+        // Ends after `count` items, or after the first step that picks nothing.
+        Stream.unfoldEval(State(history, remaining = count)) { state =>
           if (state.remaining <= 0) {
-            IO.pure(state.steps.reverse.asRight[State])
+            IO.pure(none[(GenerationStep, State)])
           } else {
             pickNext(state.history).timed.map { case (elapsed, attempt) =>
               val step = GenerationStep(
@@ -117,12 +118,12 @@ object PlaylistGenerator {
                 durationNanos = elapsed.toNanos,
               )
 
-              attempt.pick match {
-                case None       => (step :: state.steps).reverse.asRight[State]
-                case Some(next) =>
-                  State(state.history :+ next, step :: state.steps, state.remaining - 1)
-                    .asLeft[List[GenerationStep]]
+              val next = attempt.pick match {
+                case None       => state.copy(remaining = 0)
+                case Some(item) => State(state.history :+ item, state.remaining - 1)
               }
+
+              (step, next).some
             }
           }
         }

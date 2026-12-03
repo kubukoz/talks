@@ -12,6 +12,8 @@ lazy val api = project
       "com.disneystreaming.smithy4s" %% "smithy4s-http4s" % smithy4sVersion.value,
       "org.http4s" %% "http4s-ember-server" % "0.23.38",
       "com.kubuszok" %% "kindlings-cats-derivation" % "0.4.0",
+      // @lossless, which the model uses. smithy4s only needs it to load the model.
+      "org.polyvariant" % "smithy-ts-codegen-traits" % "0.6.1" % Smithy4s,
     ),
   )
 

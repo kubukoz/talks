@@ -6,6 +6,8 @@ import { CraftHistory } from './CraftHistory'
 import { DiffCells } from './Diff'
 import {
   ExperimentSchema,
+  PlaylistIdSchema,
+  type PlaylistId,
   GenderSchema,
   RuleSetSchema,
   UnexpectedResponseError,
@@ -335,7 +337,7 @@ const exchangesOf = (entries: Entry[]): Exchange[] =>
   )
 
 // Downloads every request and response behind each compared preview as one JSON file.
-const SaveButton = ({ panes, seeds, disabled }: { panes: Pane[]; seeds: number[]; disabled: boolean }) => {
+const SaveButton = ({ panes, seeds, disabled }: { panes: Pane[]; seeds: Seed[]; disabled: boolean }) => {
   const save = () => {
     const playlists = panes.map((pane, i) => ({
       ...(panes.length > 1 ? { config: paneLabel(i) } : {}),
@@ -745,10 +747,13 @@ const EvaluationRow = ({
   </>
 )
 
+// A 64-bit integer, which a JS number can't always hold exactly: kept as decimal text.
+export type Seed = string
+
 // One preview call as sent and as received. Every step a call produced points to the same object.
 type Exchange = { request: PreviewInput; response: PreviewOutput }
 
-type Entry = { step: GenerationStep; seed: number; exchange: Exchange }
+type Entry = { step: GenerationStep; seed: Seed; exchange: Exchange }
 
 const itemKinds = ItemKindSchema.options
 
@@ -1043,7 +1048,7 @@ const StepView = ({
   hoveredRule: Hovered | undefined
   // The position, if any, the hovered rule evaluation refers to.
   onHover: (hovered: Hovered | undefined, referencedPosition?: number) => void
-  onSeed: (seed: number) => void
+  onSeed: (seed: Seed) => void
   // Whether a hovered rule evaluation refers to this step's position.
   referenced: boolean
   // Set when this step holds the first trace mismatch between compared panes.
@@ -1157,18 +1162,19 @@ const StepView = ({
   )
 }
 
-const randomSeed = () => Math.floor(Math.random() * Number.MAX_SAFE_INTEGER)
+const randomSeed = (): Seed => String(crypto.getRandomValues(new BigInt64Array(1))[0])
 
-const parseSeeds = (text: string): number[] | undefined => {
+const isSeed = (text: string) => /^-?\d+$/.test(text) && BigInt.asIntN(64, BigInt(text)) === BigInt(text)
+
+const parseSeeds = (text: string): Seed[] | undefined => {
   const parts = text.split(/[\s,]+/).filter((part) => part !== '')
-  const seeds = parts.map(Number)
-  return seeds.every(Number.isSafeInteger) ? seeds : undefined
+  return parts.every(isSeed) ? parts.map((part) => String(BigInt(part))) : undefined
 }
 
-type Call = { rules: RuleSet; experiments: Experiment[]; seed: number; count: number }
+type Call = { rules: RuleSet; experiments: Experiment[]; seed: Seed; count: number }
 
 // The calls made so far are fully described by their seeds: the first one is a Generate (of `length` items), the rest are One more.
-const callsFor = (seeds: number[], pane: Pane, length: number): Call[] =>
+const callsFor = (seeds: Seed[], pane: Pane, length: number): Call[] =>
   seeds.map((seed, i) => ({
     rules: pane.rules ? enabledRuleSet(pane.rules) : { talks: [], ads: [] },
     experiments: pane.experiments,
@@ -1250,13 +1256,13 @@ const fromSaved = (saved: SavedFile) => {
   const panes: Pane[] = saved.playlists.map(({ calls }) => ({
     rules: toRules(calls[0].request.rules),
     experiments: calls[0].request.experiments ?? [],
-    entries: calls.flatMap((exchange) => exchange.response.trace.map((step) => ({ step, seed: exchange.request.seed, exchange }))),
+    entries: calls.flatMap((exchange) => exchange.response.trace.map((step) => ({ step, seed: String(exchange.request.seed), exchange }))),
   }))
   // Seeds are shared by the panes; one that ran out of items earlier made fewer calls.
   const longest = saved.playlists.map(({ calls }) => calls).reduce((a, b) => (b.length > a.length ? b : a))
-  const callSeeds = longest.map(({ request }) => request.seed)
+  const callSeeds = longest.map(({ request }) => String(request.seed))
   const first = saved.playlists[0].calls[0].request
-  return { seeds: callSeeds.join(', '), history: first.history, length: first.count, panes, callSeeds }
+  return { inspected: undefined, seeds: callSeeds.join(', '), history: first.history, length: first.count, panes, callSeeds }
 }
 
 const fromUrl = () => {
@@ -1264,7 +1270,7 @@ const fromUrl = () => {
   return {
     ...url,
     panes: url.panes.map(({ rules, experiments }) => emptyPane(rules, experiments)),
-    callSeeds: [] as number[],
+    callSeeds: [] as Seed[],
   }
 }
 
@@ -1289,11 +1295,31 @@ const readUrl = () => {
   const panes = [readPane(0)]
   if (params.has(`${paramPrefix(1)}rules`)) panes.push(readPane(1))
   return {
+    inspected: readInspected(params),
     seeds: params.get('seeds') ?? '',
     history: parseParam(params, 'history', z.array(ItemIdSchema)) ?? [],
     length: parseParam(params, 'length', z.number().int().min(1)) ?? defaultLength,
     panes,
   }
+}
+
+// A preview of a production playlist's first items, up to a position. Its seeds are looked up when it opens, and
+// from then on the URL holds them instead. Without rules, it uses the current ones.
+export const inspectSearch = (playlistId: PlaylistId, position: number) =>
+  `?${new URLSearchParams({ playlist: playlistId, position: String(position) })}`
+
+type Inspected = { playlistId: PlaylistId; position: number }
+
+const readInspected = (params: URLSearchParams): Inspected | undefined => {
+  const playlistId = PlaylistIdSchema.safeParse(params.get('playlist'))
+  const position = parseParam(params, 'position', z.number().int().min(1))
+  return playlistId.success && position !== undefined ? { playlistId: playlistId.data, position } : undefined
+}
+
+// The calls that made the inspected items: creating the playlist made the first `length`, each later seed one more.
+const seedsToCalls = (perItem: Seed[]) => {
+  const created = perItem.filter((seed) => seed === perItem[0]).length
+  return { seeds: [...perItem.slice(0, 1), ...perItem.slice(created)], length: created }
 }
 
 // The URL holds the user-supplied inputs only. Results are reproduced from them: with seeds filled in, a link
@@ -1457,7 +1483,7 @@ const PaneView = ({
   onHover: (hovered: Hovered | undefined) => void
   onChange: (pane: Pane) => void
   onRemove: (() => void) | undefined
-  onSeed: (seed: number) => void
+  onSeed: (seed: Seed) => void
 }) => {
   const { entries } = pane
   // Local to the pane: a position in one compared config says nothing about the other's.
@@ -1571,7 +1597,9 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
   const [seedText, setSeedText] = useState(initial.seeds)
   const [length, setLength] = useState(initial.length)
   // The seed used by each call so far. Shared by all panes, so identical configs give identical results.
-  const [callSeeds, setCallSeeds] = useState<number[]>(initial.callSeeds)
+  const [callSeeds, setCallSeeds] = useState<Seed[]>(initial.callSeeds)
+  // Until an inspected playlist's seeds are known, the URL keeps naming the playlist.
+  const [lookingUp, setLookingUp] = useState(initial.inspected !== undefined)
   const [crafting, setCrafting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
@@ -1595,11 +1623,30 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
     }
   }, [])
 
+  useEffect(() => {
+    if (!initial.inspected) return
+    const { playlistId, position } = initial.inspected
+    let active = true
+    previewApi
+      .findAllSeeds({ playlistId })
+      .then(({ seeds }) => {
+        if (!active) return
+        const calls = seedsToCalls(seeds.slice(0, position).map(String))
+        setSeedText(calls.seeds.join(', '))
+        setLength(Math.max(1, calls.length))
+      })
+      .catch((e) => active && setError(describeError(e)))
+      .finally(() => active && setLookingUp(false))
+    return () => {
+      active = false
+    }
+  }, [initial])
+
   const allRulesLoaded = panes.every((pane) => pane.rules)
 
   useEffect(() => {
-    if (active && allRulesLoaded) writeUrl(panes, seedText, history, length)
-  }, [active, allRulesLoaded, panes, seedText, history, length])
+    if (active && allRulesLoaded && !lookingUp) writeUrl(panes, seedText, history, length)
+  }, [active, allRulesLoaded, lookingUp, panes, seedText, history, length])
 
   const seeds = parseSeeds(seedText)
   const byId = useMemo(() => new Map((items ?? []).map((item) => [item.id, item])), [items])
@@ -1654,7 +1701,7 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
   const regenerate = (
     index: number,
     pane: Pane,
-    seedsUsed: number[],
+    seedsUsed: Seed[],
     fromHistory: ItemId[],
     count: number = length,
   ): Promise<void> => {
@@ -1667,7 +1714,7 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
       .finally(() => endRequest(index, token))
   }
 
-  const regenerateAll = async (seedsUsed: number[], fromHistory: ItemId[], current: Pane[] = panes, count: number = length) => {
+  const regenerateAll = async (seedsUsed: Seed[], fromHistory: ItemId[], current: Pane[] = panes, count: number = length) => {
     setLoading(true)
     setError(undefined)
     try {
@@ -1679,17 +1726,25 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
     }
   }
 
-  // Seeds from the URL reproduce the results they were frozen with, once the rules are known. A loaded file already
+  // Seeds from the URL (or of the inspected playlist) reproduce the results they were frozen with, once the rules are known. A loaded file already
   // has its results.
   const autoGenerated = useRef(loaded !== undefined)
   useEffect(() => {
-    if (autoGenerated.current || !allRulesLoaded) return
+    if (autoGenerated.current || !allRulesLoaded || lookingUp) return
     autoGenerated.current = true
-    const urlSeeds = parseSeeds(initial.seeds)
+    const urlSeeds = parseSeeds(seedText)
     if (!urlSeeds || urlSeeds.length === 0) return
     setCallSeeds(urlSeeds)
     regenerateAll(urlSeeds, history)
   })
+
+  // Once the inspected item's step is there, scroll to it. Its request has to come after the step is mounted.
+  const focusedInspected = useRef(false)
+  useEffect(() => {
+    if (!initial.inspected || focusedInspected.current || panes[0].entries.length === 0) return
+    focusedInspected.current = true
+    setFocusRequest({ position: initial.inspected.position })
+  }, [initial, panes])
 
   const nextSeed = (index: number) => (!seeds || seeds.length === 0 ? randomSeed() : seeds[Math.min(index, seeds.length - 1)])
 
@@ -1857,7 +1912,7 @@ export const Preview = ({ active, loaded }: { active: boolean; loaded?: SavedFil
             onHover={setHoveredRule}
             onChange={(next) => updatePane(i, next)}
             onRemove={comparing && !loading ? () => removePane(i) : undefined}
-            onSeed={(seed) => setSeedText(String(seed))}
+            onSeed={setSeedText}
           />
         ))}
       </div>

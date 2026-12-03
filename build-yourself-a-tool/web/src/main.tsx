@@ -26,7 +26,7 @@ const usePath = () => {
 
   const navigate = useCallback((to: string) => {
     window.history.pushState(null, '', to)
-    setPath(to)
+    setPath(window.location.pathname)
   }, [])
 
   return [path, navigate] as const
@@ -75,13 +75,35 @@ const useTheme = () => {
   return { theme, effective, toggle, useSystem }
 }
 
+// Enables the preview and everything leading to it. Off unless turned on, and remembered.
+const useDeveloperMode = () => {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem('developer-mode') === 'on'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('developer-mode', on ? 'on' : 'off')
+    } catch {
+      return
+    }
+  }, [on])
+
+  return [on, setOn] as const
+}
+
 // Dropping a file saved from the preview anywhere loads it into the preview. Dragging over the page shows where it
 // will go; a file that isn't one leaves the page as it is and says why.
-const useFileDrop = (onLoad: (saved: SavedFile) => void) => {
+const useFileDrop = (enabled: boolean, onLoad: (saved: SavedFile) => void) => {
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string>()
 
   useEffect(() => {
+    if (!enabled) return
     // Entering a child element fires dragenter before the parent's dragleave, so count to know when it really left.
     let depth = 0
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
@@ -127,7 +149,7 @@ const useFileDrop = (onLoad: (saved: SavedFile) => void) => {
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('drop', onDrop)
     }
-  }, [onLoad])
+  }, [enabled, onLoad])
 
   return { dragging, error, dismiss: () => setError(undefined) }
 }
@@ -135,7 +157,9 @@ const useFileDrop = (onLoad: (saved: SavedFile) => void) => {
 const App = () => {
   const [path, navigate] = usePath()
   const theme = useTheme()
-  const tab = tabAt(path)
+  const [developer, setDeveloper] = useDeveloperMode()
+  // Outside developer mode a preview link shows production. The URL stays, so turning the mode on opens the preview.
+  const tab = developer ? tabAt(path) : 'production'
 
   useEffect(() => {
     document.title = `Scala Playlists - ${tabs[tab].label}`
@@ -153,7 +177,17 @@ const App = () => {
     },
     [navigate],
   )
-  const drop = useFileDrop(load)
+  const drop = useFileDrop(developer, load)
+
+  const inspect = useCallback(
+    (href: string) => {
+      navigate(href)
+      setLoaded(undefined)
+      setPreviewKey((current) => current + 1)
+      window.scrollTo(0, 0)
+    },
+    [navigate],
+  )
 
   const onClick = (key: Tab) => (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -178,12 +212,17 @@ const App = () => {
         </p>
       )}
       <nav className="tabs">
-        {tabKeys.map((key) => (
+        {tabKeys.filter((key) => developer || key !== 'preview').map((key) => (
           <a key={key} href={tabs[key].path} className={key === tab ? 'active' : ''} onClick={onClick(key)}>
             {tabs[key].label}
           </a>
         ))}
         <div className="themes">
+          <label className="check" title="Enables the preview, and inspecting playlist items in it">
+            <input type="checkbox" checked={developer} onChange={(e) => setDeveloper(e.target.checked)} />
+            Developer mode
+          </label>
+          <span className="label">Theme</span>
           <button className="theme" onClick={theme.toggle} title="Switch between light and dark">
             {theme.effective === 'dark' ? 'Dark' : 'Light'}
           </button>
@@ -198,11 +237,13 @@ const App = () => {
         </div>
       </nav>
       <section hidden={tab !== 'production'}>
-        <Production />
+        <Production previewPath={tabs.preview.path} onInspect={developer ? inspect : undefined} />
       </section>
-      <section hidden={tab !== 'preview'}>
-        <Preview key={previewKey} active={tab === 'preview'} loaded={loaded} />
-      </section>
+      {developer && (
+        <section hidden={tab !== 'preview'}>
+          <Preview key={previewKey} active={tab === 'preview'} loaded={loaded} />
+        </section>
+      )}
     </main>
   )
 }

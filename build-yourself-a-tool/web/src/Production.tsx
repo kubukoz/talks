@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { playlistApi } from './api'
 import type { PlaylistId, PlaylistItem } from './generated'
 import { ItemRow } from './ItemRow'
+import { inspectSearch } from './Preview'
 
-export const Production = () => {
+export const Production = ({
+  previewPath,
+  onInspect,
+}: {
+  previewPath: string
+  // Without it, items can't be inspected.
+  onInspect?: (href: string) => void
+}) => {
   const [playlistId, setPlaylistId] = useState<PlaylistId>()
   const [playlist, setPlaylist] = useState<PlaylistItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -34,13 +42,29 @@ export const Production = () => {
     }
   }
 
+  const onInspectClick = (onInspect: (href: string) => void, href: string) => (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+    e.preventDefault()
+    onInspect(href)
+  }
+
   return (
-    <div className="production">
+    <div className={`production ${onInspect ? 'inspectable' : ''}`}>
       <h1>Your playlist</h1>
       <ol className="items">
         {playlist.map((item, i) => (
-          <li key={item.id}>
+          <li key={i}>
             <ItemRow item={item} position={i + 1} />
+            {onInspect && playlistId && (
+              <a
+                className="inspect"
+                href={previewPath + inspectSearch(playlistId, i + 1)}
+                onClick={onInspectClick(onInspect, previewPath + inspectSearch(playlistId, i + 1))}
+                title="Regenerate the playlist up to here in the preview, with the current rules"
+              >
+                Inspect
+              </a>
+            )}
           </li>
         ))}
       </ol>
