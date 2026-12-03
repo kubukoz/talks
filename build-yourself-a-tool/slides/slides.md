@@ -40,9 +40,11 @@ current: 1
 
 # First... let's build our application!
 
-- A rule-based playlist generator
-- Conference talks from a few recent Scala conferences
-- Ads for Scala libraries
+<Blocks :blocks="[
+  { title: 'Playlist generator', text: 'Rule-based' },
+  { title: 'Talks', text: 'From a few recent Scala conferences', images: 'talks' },
+  { title: 'Ads', text: 'For Scala libraries', images: 'ads' },
+]" />
 
 ---
 layout: split
