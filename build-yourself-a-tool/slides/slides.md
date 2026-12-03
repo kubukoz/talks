@@ -32,12 +32,16 @@ but do you know what's harder?
 
 </v-click>
 
+<!-- So today we'll talk about how to make it easier. -->
+
 ---
 layout: section
 current: 1
 ---
 
 # The why
+
+<!-- [Time check: about 2 min] -->
 
 ---
 
@@ -135,7 +139,11 @@ tone: accent
 
 # Demo: the playlist generator
 
-<!-- Show it in action. Mention that it's rule-based. -->
+<!--
+[Time check: about 7 min]
+
+Show it in action. Mention that it's rule-based.
+-->
 
 ---
 
@@ -144,6 +152,8 @@ tone: accent
 It's hard to know how the rules behave, even if you know the configuration... but the end-user UI doesn't show that.
 
 <PlaylistUi />
+
+<!-- [Time check: about 11 min] -->
 
 ---
 
@@ -203,6 +213,8 @@ current: 2
 ---
 
 # The how
+
+<!-- [Time check: about 17 min] -->
 
 ---
 layout: split
@@ -347,11 +359,23 @@ structure RuleEvaluation {
 
 ---
 layout: statement
+tone: accent
 ---
 
-# Keep iterating!
+# Demo: the preview
 
-<!-- TODO: full demo? kubuszok time? -->
+<!--
+[Time check: about 26 min]
+
+Why don't my own talks show up?
+
+1. Open a production playlist in the preview (developer mode, Inspect).
+2. Find my talk among the rejected ones, and see which rule did it.
+3. Change that rule, and watch the result change.
+4. If there's time: the Kubuszok rules.
+
+And keep iterating!
+-->
 
 ---
 layout: section
@@ -359,6 +383,12 @@ current: 3
 ---
 
 # Tips & tricks
+
+<!--
+[Time check: about 34 min]
+
+Short on time? Go faster from "Frontend-specific endpoints" to "Legacy rewrites".
+-->
 
 ---
 
@@ -492,6 +522,8 @@ We forked the unmaintained legacy app and expanded its API with execution traces
 
 </div>
 
+<!-- [Time check: about 40 min] -->
+
 ---
 
 # Q: I don't want to vibe code a complex user interface
@@ -547,3 +579,5 @@ layout: statement
 # Thank you!
 
 <img class="photo" src="/the-goat.jpg" alt="A person pointing up at a sign that says The GOAT">
+
+<!-- [Time check: about 43 min] -->
