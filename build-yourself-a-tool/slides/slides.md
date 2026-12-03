@@ -564,6 +564,7 @@ Draft summary: check that these are the points to leave people with.
 <div class="bullets">
 
 - Slides & code, past talks, YouTube videos: https://linktr.ee/kubukoz
+- [Code for this talk](https://github.com/kubukoz/talks/tree/main/build-yourself-a-tool)
 - [Smithy IDL](https://smithy.io)
 - [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/)
 - [Pain-free APIs with Smithy4s](https://speakerdeck.com/kubukoz/pain-free-apis-with-smithy4s) (slides)
