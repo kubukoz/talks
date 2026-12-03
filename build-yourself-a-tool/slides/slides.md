@@ -3,6 +3,7 @@ theme: none
 title: Build yourself a tool, fool!
 layout: cover
 colorSchema: light
+transition: fade
 fonts:
   provider: none
 drawings:
