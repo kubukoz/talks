@@ -140,7 +140,7 @@ tone: accent
 # Demo: the playlist generator
 
 <!--
-[Time check: about 7 min]
+[Time check: about 7 min. Demo: up to 4 min, done by 11 min]
 
 Show it in action. Mention that it's rule-based.
 -->
@@ -365,7 +365,7 @@ tone: accent
 # Demo: the preview
 
 <!--
-[Time check: about 26 min]
+[Time check: about 26 min. Demo: up to 8 min, done by 34 min]
 
 Why don't my own talks show up?
 
