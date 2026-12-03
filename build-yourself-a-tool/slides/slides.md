@@ -364,9 +364,9 @@ current: 3
 
 It depends...
 
-- Might deploy it for easy access? JS
-  - Scala.js? Personally I don't: native JS/TS frameworks have better developer experience (hot module reloading etc.) and a wider UI ecosystem
-- Staying offline? Your OS's standard language for GUIs (Swift?)
+- Want to deploy it, so others can use it? Go with JS
+  - Scala.js? I probably wouldn't: native JS/TS frameworks have better developer experience (hot module reloading etc.) and a wider UI ecosystem
+- Only running it on your own machine? Use your system's GUI language (Swift?)
 
 ---
 
