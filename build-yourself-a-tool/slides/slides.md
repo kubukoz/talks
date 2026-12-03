@@ -378,11 +378,11 @@ Scala.js? I probably wouldn't: native JS/TS frameworks have better developer exp
 
 What about API clients?
 
-| Language | Codegen |
-|---|---|
-| Scala | smithy4s |
-| TypeScript | [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/) |
-| Swift | [smithy-swift](https://github.com/smithy-lang/smithy-swift) / custom codegen |
+| Language   | Codegen                                                                      |
+| ---------- | ---------------------------------------------------------------------------- |
+| Scala      | smithy4s                                                                     |
+| TypeScript | [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/)       |
+| Swift      | [smithy-swift](https://github.com/smithy-lang/smithy-swift) / custom codegen |
 
 <!--
 Saves you and your agent from writing and maintaining vast amounts of code on both sides. Helps avoid mistakes/bitrot.
@@ -445,21 +445,21 @@ Redundant layout changes, for example: the diff view used to expand on mismatch.
 
 # Deployment: go serverless
 
-These tools usually sit unused, so you can just run them on AWS Lambda.
+These tools mostly sit unused, so you can run them serverless to reduce spend.
 
 <IdleUsage />
 
 Watch out for footguns:
 
-- <tabler-plug-connected-x /> Streaming may not work
-- <tabler-package /> Responses can be large (1M+)
+- <tabler-plug-connected-x /> Streamed responses
+- <tabler-package /> Large responses
 
 <!--
-Plan accordingly.
+Serverless, e.g. AWS Lambda. Plan accordingly.
 
-Some deployments won't support e.g. streaming (ALB over Lambda doesn't, but API Gateway does).
+Streamed responses: some deployments won't support them. On AWS, ALB over Lambda doesn't, but API Gateway does.
 
-Responses may be large due to complex structures.
+Large responses: 1M+, due to complex structures.
 -->
 
 ---
