@@ -10,5 +10,5 @@ defineProps({ tone: { type: String, default: 'plain' } })
 .statement :deep(h1) { margin: 0 0 20px; font-size: 48px; font-weight: 650; line-height: 1; }
 .statement :deep(p) { font-size: 30px; }
 .statement :deep(h2) { font-size: 38px; }
-.statement :deep(.photo) { position: absolute; right: 64px; top: 40px; height: 450px; border-radius: 10px; }
+.statement :deep(.photo) { position: absolute; right: 64px; top: 50%; transform: translateY(-50%); width: 540px; border-radius: 10px; }
 </style>
