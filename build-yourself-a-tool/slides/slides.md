@@ -239,6 +239,12 @@ Randomization can be controlled by a seed. Rules from a database and past result
 
 ---
 
+# One core, two APIs
+
+<TwoApis />
+
+---
+
 # Step 2: a frontend around it
 
 <Wireframe />
@@ -250,32 +256,14 @@ Magic: hover effects, cross-linking, permalinks, diffing.
 -->
 
 ---
-
-# One core, two APIs
-
-<TwoApis />
-
----
 layout: split
 ---
 
-# Preview API
+# Start small
 
 ::left::
 
 ```smithy
-operation Preview {
-  input := {
-    @required rules: RuleSet
-    @required seed: Long
-    @required count: Integer
-    @required history: [ItemId]
-  }
-  output := {
-    @required trace: [GenerationStep]
-  }
-}
-
 structure GenerationStep {
   item: PlaylistItem
   @required pickedFrom: Integer
@@ -286,7 +274,7 @@ structure GenerationStep {
 
 <TraceUi :stage="1" />
 
-<!-- Simplified from preview.smithy and trace.smithy. The UI is drawn by hand, with numbers copied from a real run: seed 3, default rules, position 9. -->
+<!-- Simplified from trace.smithy. The UI is drawn by hand, with numbers copied from a real run: seed 3, default rules, position 9. -->
 
 ---
 layout: split

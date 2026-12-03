@@ -21,7 +21,7 @@
   --mono: 'Commit Mono', ui-monospace, monospace;
   --slidev-code-font-family: var(--mono);
   --slidev-code-font-size: 15px;
-  --slidev-code-line-height: 1.35;
+  --slidev-code-line-height: 20px;
   --slidev-code-background: var(--card);
   --slidev-code-padding: 16px 20px;
   --slidev-code-radius: 8px;
@@ -79,7 +79,7 @@
   font-size: 0.86em;
 }
 .slidev-layout pre { border: 1px solid var(--border); }
-.slidev-layout pre .line.diff { display: inline-block; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; }
+.slidev-layout pre .line.diff { display: inline-block; vertical-align: top; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px -1px; padding: 0 20px 1px; }
 .slidev-layout pre .line.diff.add { background: var(--diff-add-bg); box-shadow: inset 4px 0 #165a2a; }
 .slidev-layout pre .line.diff.remove { background: var(--diff-del-bg); box-shadow: inset 4px 0 #a1160f; }
 
@@ -88,7 +88,7 @@
 .slidev-layout li.dim { opacity: 0.45; }
 .slidev-layout li > .dim { opacity: 1; }
 
-.slidev-layout pre .line.breakpoint { position: relative; display: inline-block; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; background: #f8cdca; }
+.slidev-layout pre .line.breakpoint { position: relative; display: inline-block; vertical-align: top; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px -1px; padding: 0 20px 1px; background: #f8cdca; }
 .slidev-layout pre .line.breakpoint::before { content: ''; position: absolute; left: 4px; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); transform: translateY(-50%); }
 
 /* A third of the default 0.5s. html:root beats Slidev's own :root. */
