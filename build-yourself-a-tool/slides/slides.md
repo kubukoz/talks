@@ -445,13 +445,17 @@ Redundant layout changes, for example: the diff view used to expand on mismatch.
 
 # Deployment: go serverless
 
+These tools usually sit unused, so you can just run them on AWS Lambda.
+
 <IdleUsage />
+
+Watch out for footguns:
 
 - <tabler-plug-connected-x /> Streaming may not work
 - <tabler-package /> Responses can be large (1M+)
 
 <!--
-These tools sit unused most of the time, so you can just run them on AWS Lambda. Watch out for footguns and plan accordingly.
+Plan accordingly.
 
 Some deployments won't support e.g. streaming (ALB over Lambda doesn't, but API Gateway does).
 
