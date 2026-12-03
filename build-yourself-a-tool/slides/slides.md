@@ -16,6 +16,8 @@ drawings:
 
 #### Jakub Kozłowski, Principal Engineer @ SiriusXM
 
+<img class="qr" src="/linktree-qr.svg" alt="QR code for linktr.ee/kubukoz">
+
 ---
 layout: statement
 ---
@@ -445,7 +447,7 @@ Redundant layout changes, for example: the diff view used to expand on mismatch.
 
 # Deployment: go serverless
 
-These tools mostly sit unused, so you can run them serverless to reduce&nbsp;spend.
+These tools mostly sit unused, so you can run them serverless to&nbsp;reduce&nbsp;spend.
 
 <IdleUsage />
 
@@ -514,7 +516,7 @@ We forked the unmaintained legacy app and expanded its API with execution traces
 - <tabler-eye-off /> APIs hide complexity from users, and from us
 - <tabler-binary-tree /> Expose the same logic through a richer API, with a full trace
 - <tabler-layout-dashboard /> Build a UI that speaks your domain's language
-- <tabler-plant-2 /> Start small, keep iterating
+- <tabler-plant-2 /> Start small, keep iterating, don't overthink it
 
 <!--
 Richer API: explicit inputs too.
@@ -526,13 +528,22 @@ Draft summary: check that these are the points to leave people with.
 
 # Links
 
+<div class="with-qr">
+<div class="bullets">
+
 - Slides & code, past talks, YouTube videos: https://linktr.ee/kubukoz
 - [Smithy IDL](https://smithy.io)
 - [smithy-ts-codegen](https://github.com/polyvariant/smithy-ts-codegen/)
 - [Pain-free APIs with Smithy4s](https://speakerdeck.com/kubukoz/pain-free-apis-with-smithy4s) (slides)
+
+</div>
+<img src="/linktree-qr.svg" alt="QR code for linktr.ee/kubukoz">
+</div>
 
 ---
 layout: statement
 ---
 
 # Thank you!
+
+<img class="photo" src="/the-goat.jpg" alt="A person pointing up at a sign that says The GOAT">

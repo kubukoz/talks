@@ -126,3 +126,11 @@ html:root { --slidev-transition-duration: 0.17s; }
 .slidev-layout td { padding: 16px 20px; border: 0; border-top: 1px solid var(--chip); text-align: left; }
 .slidev-layout td:first-child { font-weight: 650; }
 .slidev-layout td a { white-space: nowrap; }
+
+/* Opt out of cards: regular bullets. */
+.slidev-layout .bullets ul { display: block; padding-left: 24px; list-style: disc; }
+.slidev-layout .bullets li { margin-bottom: 14px; padding: 0 0 0 4px; border-radius: 0; background: none; font-size: 24px; }
+.slidev-layout .bullets li::marker { color: var(--accent); }
+
+.slidev-layout .with-qr { display: grid; grid-template-columns: 1fr 280px; gap: 32px; align-items: start; }
+.slidev-layout .with-qr > img { width: 100%; padding: 10px; border-radius: 10px; background: #fff; }
