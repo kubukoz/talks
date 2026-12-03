@@ -364,9 +364,13 @@ current: 3
 
 It depends...
 
-- Want to deploy it, so others can use it? Go with JS
-  - Scala.js? I probably wouldn't: native JS/TS frameworks have better developer experience (hot module reloading etc.) and a wider UI ecosystem
-- Only running it on your own machine? Use your system's GUI language (Swift?)
+<FrontendChoice />
+
+<!--
+Want to deploy it, so others can use it? Go with JS. Only running it on your own machine? Build a desktop app, e.g. in Swift or maybe Flutter.
+
+Scala.js? I probably wouldn't: native JS/TS frameworks have better developer experience (hot module reloading etc.) and a wider UI ecosystem. Even icon libraries are Scala-unfriendly.
+-->
 
 ---
 
