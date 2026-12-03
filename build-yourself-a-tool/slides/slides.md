@@ -171,7 +171,7 @@ case Rule.AtLeastOneIn(n, predicate, _) =>
 
 <Breakpoints />
 
-<v-click>
+<v-click at="4">
 
 Step-through debuggers weren't meant for this.
 
@@ -182,7 +182,7 @@ Debuggers, println, AI agents: general-purpose tools are great.
 
 The question: why didn't my talk show up in the first 50 positions?
 
-The code is from RuleEngine.scala, shortened. isMine is made up. There are 6 default rules for talks.
+The code is from RuleEngine.scala, shortened. isMine is made up.
 -->
 
 ---
