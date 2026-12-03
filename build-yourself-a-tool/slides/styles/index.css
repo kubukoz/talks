@@ -57,16 +57,19 @@
 .slidev-layout ul:has(> li:only-child) { grid-template-columns: 1fr; }
 .slidev-layout ul:has(> li:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
 .slidev-layout li { margin: 0; padding: 16px 20px; border-radius: 10px; background: var(--card); font-size: 22px; line-height: 1.35; text-wrap: pretty; }
-.slidev-layout li:has(> .dim) { opacity: 0.45; }
+.slidev-layout li.dim, .slidev-layout li:has(> .dim) { opacity: 0.45; }
 .slidev-layout .cols ul { grid-template-columns: 1fr; }
 
 /* Cards that start with an icon. */
-.slidev-layout li:has(> svg) { display: flex; align-items: center; gap: 16px; }
-.slidev-layout li > svg { flex: none; width: 36px; height: 36px; color: var(--accent); }
+.slidev-layout li:has(> svg) { display: grid; grid-template-columns: 36px 1fr; column-gap: 16px; align-items: center; align-content: center; }
+.slidev-layout li:has(> svg) > ul { grid-column: 2; }
+.slidev-layout ul:has(> li:nth-child(3):last-child) > li:has(> svg) { grid-template-columns: 1fr; row-gap: 12px; align-content: start; }
+.slidev-layout li > svg { width: 36px; height: 36px; color: var(--accent); }
 
-/* Lists inside a card: plain lines. */
-.slidev-layout li ul { display: block; margin: 6px 0 0; }
-.slidev-layout li li { padding: 0; border-radius: 0; background: none; font-size: 18px; color: var(--muted); }
+/* Lists inside a card: regular bullets. */
+.slidev-layout li ul { display: block; margin: 6px 0 0; padding-left: 20px; list-style: disc; }
+.slidev-layout li li { display: list-item; padding: 0; border-radius: 0; background: none; font-size: 18px; color: var(--muted); }
+.slidev-layout li li::marker { color: var(--accent); }
 
 .slidev-layout :not(pre) > code {
   padding: 1px 6px;
@@ -82,6 +85,7 @@
 
 /* Text that belongs to a step other than the current one. */
 .slidev-layout .dim { opacity: 0.35; }
+.slidev-layout li.dim { opacity: 0.45; }
 .slidev-layout li > .dim { opacity: 1; }
 
 .slidev-layout pre .line.breakpoint { position: relative; display: inline-block; box-sizing: border-box; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; background: #f8cdca; }

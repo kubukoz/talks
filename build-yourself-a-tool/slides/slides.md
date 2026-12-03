@@ -203,19 +203,51 @@ current: 2
 # The how
 
 ---
+layout: split
+---
 
-# The recipe
+# Step 1: a richer, stateless API
 
-- Create a richer copy of your API
-- Make it stateless if you can: replace impure parts with explicit inputs/outputs
-  - Function inputs: random seed, rules from a database, past results
-  - Function outputs: logs and other diagnostics
-- Build a frontend around the API
-  - an editor for inputs
-  - a results area for outputs, with expandable execution traces
-- Sprinkle magic on top: hover effects, cross-linking, permalinks, diffing
+::left::
 
-<!-- Might be too dense: consider splitting into API / frontend. -->
+<ul>
+<li :class="{ dim: $clicks === 1 }"><tabler-package-import /> Explicit inputs<ul><li>Rules</li><li>Random seed</li><li>Past results</li></ul></li>
+<li :class="{ dim: $clicks === 0 }"><tabler-package-export /> Explicit outputs<ul><li>Results</li><li>Log messages</li><li>Other diagnostics</li></ul></li>
+</ul>
+
+::right::
+
+```smithy {2-7|8-10}
+operation Preview {
+  input := {
+    @required rules: RuleSet
+    @required seed: Long
+    @required history: [ItemId]
+    // ...
+  }
+  output := {
+    @required trace: [GenerationStep]
+  }
+}
+```
+
+<!--
+Create a richer copy of your API. Make it stateless if you can: replace impure parts with explicit inputs and outputs.
+
+Randomization can be controlled by a seed. Rules from a database and past results can be function inputs. Logs and other diagnostics can become function outputs.
+-->
+
+---
+
+# Step 2: a frontend around it
+
+<Wireframe />
+
+<!--
+An editor for inputs, and a results area for outputs. The traces go in expandable sections.
+
+Magic: hover effects, cross-linking, permalinks, diffing.
+-->
 
 ---
 
