@@ -127,7 +127,7 @@ structure Ad {
 
 - <tabler-repeat-off /> We don't repeat talks or ads
 - <tabler-user-off /> No back-to-back talks with the same speaker
-- <tabler-gender-female /> At least one in 5 talks with a female speaker!
+- <tabler-gender-female /> At least one in 5 talks with a female speaker
 - <tabler-robot /> Talks about AI exactly 2 positions apart
 - <tabler-clock /> Talks take at most 35 minutes
 - <tabler-dots />
