@@ -316,7 +316,7 @@ layout: split
 
 ::left::
 
-```smithy
+```smithy {all|6|7|8|9}
 structure RuleEvaluation {
   @required rule: Rule
   @required outcome: RuleOutcome
@@ -329,9 +329,17 @@ structure RuleEvaluation {
 }
 ```
 
+<StepCaption :steps="[
+  '',
+  'Which items the rule filtered out',
+  'What the rule looks at in each item. Always the same for that rule',
+  'The reasoning, in words',
+  'Free-form JSON: the data behind the reasoning, at this step',
+]" />
+
 ::right::
 
-<TraceUi :stage="3" />
+<TraceUi :stage="3" :focus="['rejected', 'attribute', 'log', 'context'][$clicks - 1]" />
 
 <!-- Add logs and metadata. Attributes: what the rule looked at in each talk. Context: details such as the last matching position. -->
 

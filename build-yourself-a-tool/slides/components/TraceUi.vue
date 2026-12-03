@@ -1,7 +1,8 @@
 <!-- The preview UI, simplified. Real data: seed 3, default rules, position 9.
-     stage 1: the item; 2: rules; 3: attributes, context, rejected items and logs. -->
+     stage 1: the item; 2: rules; 3: attributes, context, rejected items and logs.
+     focus: which of these to highlight (attribute, context, rejected, log). -->
 <script setup>
-defineProps({ stage: { type: Number, default: 1 } })
+defineProps({ stage: { type: Number, default: 1 }, focus: String })
 const rules = [
   { name: 'No repeats', outcome: 'applied', before: 74, after: 70, attribute: 'id', context: 'alreadyPlayed: 8', rejected: 4 },
   { name: 'Female speaker: 1 in every 5', outcome: 'applied', before: 70, after: 10, attribute: 'speaker', context: 'windowSize: 4', rejected: 60, log: 'None of the last 4 talks has a female speaker, so this one must' },
@@ -11,7 +12,7 @@ const rules = [
 </script>
 
 <template>
-  <div class="ui">
+  <div class="ui" :class="focus && ['focused', `on-${focus}`]">
     <div class="item">
       <img src="/scala-typescript-synergy.jpg" alt="">
       <div><b>Scala and TypeScript Synergy</b><br>Mihaela Gheorghe-Roman<br><span class="muted">picked from 7</span></div>
@@ -50,4 +51,7 @@ const rules = [
 .rejected { margin-left: auto; padding: 0 8px; border-radius: 4px; background: #f8cdca; color: #a1160f; font-size: 14px; white-space: nowrap; }
 .attribute { padding: 0 7px; border-radius: 4px; background: var(--chip); font-size: 14px; }
 .log { margin-top: 3px; font-size: 14px; color: var(--muted); }
+.attribute, .context, .rejected, .log { border-radius: 4px; transition: opacity var(--slidev-transition-duration) ease, box-shadow var(--slidev-transition-duration) ease; }
+.focused :is(.attribute, .context, .rejected, .log) { opacity: 0.25; }
+.on-attribute .attribute, .on-context .context, .on-rejected .rejected, .on-log .log { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
 </style>
