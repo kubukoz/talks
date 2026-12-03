@@ -11,7 +11,7 @@
     <text x="312" y="242" class="mid">Which service has it</text>
     <text x="312" y="294" class="mid">What you did to it</text>
 
-    <text x="546" y="72">The experience users</text>
+    <text x="546" y="72">The experience the users</text>
     <text x="546" y="100">are (not) paying for</text>
 
     <g v-click>
