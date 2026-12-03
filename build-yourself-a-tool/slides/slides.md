@@ -138,49 +138,52 @@ tone: accent
 
 # Why don't my own talks show up?
 
-- It's hard to know how the rules behave, even if you know the configuration
-- The end-user UI doesn't show that
+It's hard to know how the rules behave, even if you know the configuration... but the end-user UI doesn't show that.
+
+<PlaylistUi />
 
 ---
 
 # We hide a lot from our users
 
+<Iceberg />
+
+<!--
 We go to great lengths to hide from our users what we're really doing.
 
-Users don't care:
-
-- where your data is stored
-- which service has it
-- what you did to it before returning a result from your API
-
-They just want to get the experience they're (not) paying for.
-
----
-
-# APIs are built to satisfy a business need
-
-All the complexity is hidden
-
-- Good: users don't see it
-- Bad: we don't see it either
+APIs are built to satisfy a business need. All the complexity is hidden: where your data is stored, which service has it, what you did to it before returning a result from your API.
 
 Something happens and we're not sure why, so we reach for tools.
+-->
 
 ---
 
 # General-purpose tools
 
-Debuggers, println, AI agents: they work on any program, and that's why they're great. But they aren't built to understand your domain.
+They work on any program, so they know nothing about your domain.
 
-Example: a debugger on the playlist generator
+```scala
+case Rule.AtLeastOneIn(n, predicate, _) =>
+  val sameKind = history.filter(kindOf(_) == kind)
+  val window = sameKind.takeRight(n - 1) // [!code break]
+  // ...
+```
 
-- Putting a breakpoint in a specific rule is possible...
-- ...but what if you're interested in what happens after 50 talks?
-- Conditional breakpoints and passing down state? Yeah...
+<Breakpoints />
+
+<v-click>
 
 Step-through debuggers weren't meant for this.
 
-<!-- Passing down state: such as the current position. -->
+</v-click>
+
+<!--
+Debuggers, println, AI agents: general-purpose tools are great.
+
+The question: why didn't my talk show up in the first 50 positions?
+
+The code is from RuleEngine.scala, shortened. isMine is made up. There are 6 default rules for talks.
+-->
 
 ---
 layout: statement

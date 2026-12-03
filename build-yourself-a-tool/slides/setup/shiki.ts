@@ -1,5 +1,5 @@
-// Turns "// [!code ++]" and "// [!code --]" line endings into diff lines.
-const marker = /\s*\/\/ \[!code (\+\+|--)\]\s*$/
+// Turns "// [!code ++]" and "// [!code --]" line endings into diff lines, and "// [!code break]" into a breakpoint.
+const marker = /\s*\/\/ \[!code (\+\+|--|break)\]\s*$/
 
 const diffLines = {
   name: 'diff-lines',
@@ -9,7 +9,8 @@ const diffLines = {
   },
   line(this: any, node: any, line: number) {
     const diff = this.meta.diffs?.[line - 1]
-    if (diff) this.addClassToHast(node, ['diff', diff === '++' ? 'add' : 'remove'])
+    if (diff === "break") this.addClassToHast(node, ["breakpoint"])
+    else if (diff) this.addClassToHast(node, ["diff", diff === "++" ? "add" : "remove"])
   },
 }
 
